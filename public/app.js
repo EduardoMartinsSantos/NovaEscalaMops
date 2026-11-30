@@ -2697,6 +2697,7 @@ const COLUNAS_COLAB = {
   },
   ativo: { rotulo: 'Ativo', titulo: 'Acesso ao sistema', valor: (c) => (c.ativo ? 'Sim' : 'Não') },
   na_escala: { rotulo: 'Na escala', titulo: 'Aparece na escala', valor: (c) => (c.na_escala ? 'Sim' : 'Não') },
+  equipe: { rotulo: 'Equipe', valor: (c) => c.equipe || 'FIXO' },
 };
 
 function passaFiltros(item, colunas, filtros, ignorar) {
@@ -2912,12 +2913,20 @@ function abrirSeletorUnico(ancora, { itens, rotulo, detalhe, vazio, aoEscolher, 
 // ----- Tabela de colaboradores: leitura por padrão; "Editar" libera a tabela inteira -----
 // No modo edição as mudanças ficam em state.rascunho (id → campos alterados) até "Salvar alterações".
 
+// Equipe: enum fixo (não é cadastro), mesmo padrão visual (tag colorida) dos outros campos de seleção.
+const EQUIPES = [
+  { id: 'FIXO', codigo: 'FIXO', nome: 'Fixo', cor: '#64748b', ativo: 1 },
+  { id: 'A', codigo: 'A', nome: 'Equipe A', cor: '#2563eb', ativo: 1 },
+  { id: 'B', codigo: 'B', nome: 'Equipe B', cor: '#16a34a', ativo: 1 },
+];
+
 const CAMPOS_SELECT = {
   torre_id: () => torresReais(),
   turno_id: () => state.turnos,
   turno_fds_id: () => state.turnos,
   sobreaviso_torre_id: () => state.torres,
   contrato_id: () => state.contratos,
+  equipe: () => EQUIPES,
 };
 
 const normalizar = (v) => (v === null || v === undefined ? '' : typeof v === 'boolean' ? (v ? '1' : '0') : String(v).trim());
@@ -3040,6 +3049,15 @@ function celulaMesas(c, travado) {
   }" ${travado ? 'disabled' : ''}>${chips}</button></td>`;
 }
 
+// Equipe: select de enum fixo (FIXO/A/B), mesmo visual de celulaSelect mas sem id numérico.
+function celulaEquipe(c, travado) {
+  const atual = valorAtual(c, 'equipe') || 'FIXO';
+  const item = EQUIPES.find((x) => x.id === atual);
+  return `<td class="ed ${alterado(c, 'equipe') ? 'alterado' : ''}"><select data-f="equipe" class="tag-sel" ${
+    travado ? 'disabled' : ''
+  } style="--c:${esc(item?.cor || 'transparent')}">${opcoes(EQUIPES, atual, (x) => x.nome)}</select></td>`;
+}
+
 function celulaTexto(c, campo, classe, tipo, travado = false) {
   return `<td class="ed ${alterado(c, campo) ? 'alterado' : ''}"><input data-f="${campo}" class="${classe}" type="${tipo}" maxlength="120" value="${esc(
     valorAtual(c, campo)
@@ -3083,6 +3101,7 @@ function linhaColaborador(c, torresSA, travado) {
     ${celulaFds(c, travado)}
     ${celulaMesas(c, travado)}
     ${celulaSelect(c, 'contrato_id', state.contratos, (x) => x.codigo, '—', travado)}
+    ${celulaEquipe(c, travado)}
     ${celulaSelect(c, 'sobreaviso_torre_id', torresSA, (t) => t.codigo, '—', travado)}
     ${celulaTexto(c, 'sobreaviso_mes_inicio', 'w-mes-inicio', 'month', travado)}
     ${celulaTexto(c, 'sobreaviso_mes_fim', 'w-mes-inicio', 'month', travado)}
@@ -3117,7 +3136,7 @@ function renderColaboradores() {
       <th class="sel"><input type="checkbox" id="sel-todos" title="Selecionar todos os exibidos" ${
         marcadosVisiveis === lista.length ? 'checked' : ''
       }></th>
-      ${['nome', 'email', 'telefone', 'mes_inicio', 'mes_inicio_escala', 'mes_fim', 'torre', 'turno', 'turno_fds', 'mesa', 'contrato', 'sobreaviso', 'sobreaviso_mes_inicio', 'sobreaviso_mes_fim', 'ativo', 'na_escala']
+      ${['nome', 'email', 'telefone', 'mes_inicio', 'mes_inicio_escala', 'mes_fim', 'torre', 'turno', 'turno_fds', 'mesa', 'contrato', 'equipe', 'sobreaviso', 'sobreaviso_mes_inicio', 'sobreaviso_mes_fim', 'ativo', 'na_escala']
         .map(thFiltroColab)
         .join('')}${state.usuario?.admin ? '<th>Acesso</th>' : ''}<th></th>
     </tr></thead><tbody>${lista
@@ -3144,7 +3163,10 @@ function renderColaboradores() {
     registrarRascunho(c, campo, inp.type === 'checkbox' ? inp.checked : inp.value);
     inp.closest('td').classList.toggle('alterado', alterado(c, campo));
     if (inp.tagName === 'SELECT') {
-      inp.style.setProperty('--c', porId(CAMPOS_SELECT[campo](), Number(inp.value))?.cor || 'transparent');
+      const lista = CAMPOS_SELECT[campo]();
+      // Ids numéricos (torre_id…) e ids-texto (equipe) convivem aqui: tenta os dois formatos.
+      const item = porId(lista, inp.value) || porId(lista, Number(inp.value));
+      inp.style.setProperty('--c', item?.cor || 'transparent');
     }
     if (campo === 'ativo') inp.closest('tr').classList.toggle('inativo', !inp.checked);
     renderAcoesTabela();
@@ -3333,6 +3355,7 @@ function formLote() {
             <button type="button" class="ghost" data-abrir-mesas-lote>Substituir…</button></div>
         </label>
         <label class="field"><span>Contrato</span>${sel('contrato_id', state.contratos, (x) => `${x.codigo} — ${x.nome}`, 'Sem contrato')}</label>
+        <label class="field"><span>Equipe</span>${sel('equipe', EQUIPES, (x) => x.nome)}</label>
       </div>
       <div class="row">
         <label class="field"><span>Sobreaviso</span>${sel(
@@ -3348,7 +3371,7 @@ function formLote() {
       </div>`,
     async onSubmit(form) {
       const campos = {};
-      for (const k of ['torre_id', 'turno_id', 'turno_fds_id', 'contrato_id', 'sobreaviso_torre_id']) {
+      for (const k of ['torre_id', 'turno_id', 'turno_fds_id', 'contrato_id', 'sobreaviso_torre_id', 'equipe']) {
         if (valor(form, k) !== '__manter') campos[k] = valor(form, k);
       }
       if (mesaIdsLote !== undefined) campos.mesa_ids = mesaIdsLote;
@@ -3438,6 +3461,7 @@ function formColaborador(c = null) {
           (x) => `${x.codigo} — ${x.nome}`,
           'Sem contrato'
         )}</select></label>
+        <label class="field"><span>Equipe</span><select name="equipe">${opcoes(EQUIPES, c?.equipe || 'FIXO', (x) => x.nome)}</select></label>
       </div>
       <div class="row">
         <label class="field"><span>Sobreaviso</span><select name="sobreaviso_torre_id">${opcoes(
@@ -3471,6 +3495,7 @@ function formColaborador(c = null) {
         sobreaviso_torre_id: valor(form, 'sobreaviso_torre_id'),
         mesa_ids: mesaIds,
         contrato_id: valor(form, 'contrato_id'),
+        equipe: valor(form, 'equipe'),
         ativo: marcado(form, 'ativo'),
         na_escala: marcado(form, 'na_escala'),
       };
