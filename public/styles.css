@@ -338,6 +338,7 @@ table.list.editavel td.ed input:focus, table.list.editavel td.ed select:focus { 
 table.list.editavel .w-nome { min-width: 220px; font-weight: 600; }
 table.list.editavel .w-email { min-width: 260px; }
 table.list.editavel .w-tel { min-width: 140px; }
+table.list.editavel .w-alias { min-width: 100px; }
 table.list.editavel select.tag-sel { min-width: 90px; font-weight: 600; border-left: 4px solid var(--c) !important; cursor: pointer; }
 table.list.editavel tr.inativo td.ed { opacity: .55; }
 table.list.editavel td.salvando { opacity: .6; }

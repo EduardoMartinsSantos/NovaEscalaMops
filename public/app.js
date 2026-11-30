@@ -2698,6 +2698,7 @@ const COLUNAS_COLAB = {
   ativo: { rotulo: 'Ativo', titulo: 'Acesso ao sistema', valor: (c) => (c.ativo ? 'Sim' : 'Não') },
   na_escala: { rotulo: 'Na escala', titulo: 'Aparece na escala', valor: (c) => (c.na_escala ? 'Sim' : 'Não') },
   equipe: { rotulo: 'Equipe', valor: (c) => c.equipe || 'FIXO' },
+  alias: { rotulo: 'Alias', valor: (c) => c.alias || '' },
 };
 
 function passaFiltros(item, colunas, filtros, ignorar) {
@@ -3093,6 +3094,7 @@ function linhaColaborador(c, torresSA, travado) {
     ${celulaTexto(c, 'nome', 'w-nome', 'text', travado)}
     ${celulaTexto(c, 'email', 'w-email', 'email', travado)}
     ${celulaTexto(c, 'telefone', 'w-tel', 'tel', travado)}
+    ${celulaTexto(c, 'alias', 'w-alias', 'text', travado)}
     ${celulaTexto(c, 'mes_inicio', 'w-mes-inicio', 'month', travado)}
     ${celulaTexto(c, 'mes_inicio_escala', 'w-mes-inicio', 'month', travado)}
     ${celulaTexto(c, 'mes_fim', 'w-mes-inicio', 'month', travado)}
@@ -3136,7 +3138,7 @@ function renderColaboradores() {
       <th class="sel"><input type="checkbox" id="sel-todos" title="Selecionar todos os exibidos" ${
         marcadosVisiveis === lista.length ? 'checked' : ''
       }></th>
-      ${['nome', 'email', 'telefone', 'mes_inicio', 'mes_inicio_escala', 'mes_fim', 'torre', 'turno', 'turno_fds', 'mesa', 'contrato', 'equipe', 'sobreaviso', 'sobreaviso_mes_inicio', 'sobreaviso_mes_fim', 'ativo', 'na_escala']
+      ${['nome', 'email', 'telefone', 'alias', 'mes_inicio', 'mes_inicio_escala', 'mes_fim', 'torre', 'turno', 'turno_fds', 'mesa', 'contrato', 'equipe', 'sobreaviso', 'sobreaviso_mes_inicio', 'sobreaviso_mes_fim', 'ativo', 'na_escala']
         .map(thFiltroColab)
         .join('')}${state.usuario?.admin ? '<th>Acesso</th>' : ''}<th></th>
     </tr></thead><tbody>${lista
@@ -3419,6 +3421,7 @@ function formColaborador(c = null) {
       <div class="row">
         <label class="field"><span>E-mail</span><input name="email" type="email" maxlength="120" value="${esc(c?.email)}"></label>
         <label class="field"><span>Telefone</span><input name="telefone" type="tel" maxlength="30" placeholder="(11) 99999-9999" value="${esc(c?.telefone)}"></label>
+        <label class="field"><span>Alias</span><input name="alias" maxlength="30" value="${esc(c?.alias)}"></label>
       </div>
       <div class="row">
         <label class="field"><span>Mês início</span><input name="mes_inicio" type="month" value="${esc(c?.mes_inicio)}" title="Mês de contratação; também é o início do sobreaviso quando o campo abaixo está vazio"></label>
@@ -3484,6 +3487,7 @@ function formColaborador(c = null) {
         nome: valor(form, 'nome'),
         email: valor(form, 'email'),
         telefone: valor(form, 'telefone'),
+        alias: valor(form, 'alias'),
         mes_inicio: valor(form, 'mes_inicio'),
         mes_inicio_escala: valor(form, 'mes_inicio_escala'),
         mes_fim: valor(form, 'mes_fim'),
