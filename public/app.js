@@ -2699,6 +2699,10 @@ const COLUNAS_COLAB = {
   na_escala: { rotulo: 'Na escala', titulo: 'Aparece na escala', valor: (c) => (c.na_escala ? 'Sim' : 'Não') },
   equipe: { rotulo: 'Equipe', valor: (c) => c.equipe || 'FIXO' },
   alias: { rotulo: 'Alias', valor: (c) => c.alias || '' },
+  // Só pra exportação: a coluna "Acesso" da tabela não é uma célula comum (tem botão/checkbox), então não
+  // está na lista de colunas exibidas, mas a exportação deve trazer tudo que o admin vê na tela.
+  admin: { rotulo: 'Admin', valor: (c) => (c.admin ? 'Sim' : 'Não') },
+  senha: { rotulo: 'Senha', titulo: 'Ainda usa a senha padrão?', valor: (c) => (c.senha_padrao ? 'Padrão' : 'Própria') },
 };
 
 function passaFiltros(item, colunas, filtros, ignorar) {
