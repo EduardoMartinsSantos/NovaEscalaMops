@@ -149,6 +149,7 @@ const COLUNAS_INFO = [
   { k: 'horario', nome: 'Horário', px: 104, xl: 15 },
   { k: 'horario_fds', nome: 'Horário FDS', px: 104, xl: 15 },
   { k: 'escala', nome: 'Escala', px: 56, xl: 9 },
+  { k: 'equipe', nome: 'Equipe', px: 56, xl: 9 },
 ];
 // Mínimo de pessoas em serviço num sábado/domingo; abaixo disso a linha "Em serviço" mostra "!!!".
 const MINIMO_FDS = 2;
@@ -725,6 +726,7 @@ function nomePlanilha(c, { escala, horario, arrastavel } = {}) {
     <span data-k="horario">${esc(horario ?? horarioDoTurno(turno))}</span>
     <span data-k="horario_fds" title="Turno de fim de semana">${esc(textoFds(c))}</span>
     <span data-k="escala">${escala ?? esc((turno?.padrao || '').toUpperCase())}</span>
+    <span data-k="equipe">${esc(c.equipe || 'FIXO')}</span>
   </div>`;
 }
 
@@ -1428,12 +1430,13 @@ function renderGrade() {
 
   const botaoDetalhes = `<button class="recolher" data-recolher title="${
     state.detalhesRecolhidos ? 'Mostrar' : 'Recolher'
-  } as colunas Torre, Turno, Mesa, Contrato, Horário e Escala">${state.detalhesRecolhidos ? '▸' : '◂'}</button>`;
+  } as colunas Torre, Turno, Mesa, Contrato, Horário, Escala e Equipe">${state.detalhesRecolhidos ? '▸' : '◂'}</button>`;
   const bf = (chave) => botaoFiltro(chave, state.filtrosEscala);
   const cabNome = `<div class="pl"><span>Nome ${bf('nome')} ${botaoDetalhes}</span>`
     + `<span data-k="torre">Torre ${bf('torre')}</span><span data-k="turno">Turno ${bf('turno')}</span><span data-k="mesa">Mesa ${bf('mesa')}</span>`
     + `<span data-k="contrato">Contrato ${bf('contrato')}</span><span data-k="horario">Horário ${bf('horario')}</span>`
-    + `<span data-k="horario_fds">Horário FDS ${bf('horario_fds')}</span><span data-k="escala">Escala ${bf('escala')}</span></div>`;
+    + `<span data-k="horario_fds">Horário FDS ${bf('horario_fds')}</span><span data-k="escala">Escala ${bf('escala')}</span>`
+    + `<span data-k="equipe">Equipe ${bf('equipe')}</span></div>`;
   const cabDias = dias
     .map((d) => `<th class="${clsDia(d)}">${SEMANA_ABREV[diaSemana(d)]}<small>${d.slice(8)}/${d.slice(5, 7)}</small></th>`)
     .join('');
@@ -1488,7 +1491,7 @@ function renderGrade() {
     const cabSA = `<div class="pl"><span>Nome ${bf('nome')} ${botaoDetalhes}</span>`
       + `<span data-k="torre">Torre ${bf('torre')}</span><span data-k="turno">Turno ${bf('turno')}</span><span data-k="mesa">Mesa ${bf('mesa')}</span>`
       + `<span data-k="contrato">Contrato ${bf('contrato')}</span><span data-k="horario">Horário</span><span data-k="horario_fds">Horário FDS</span>`
-      + `<span data-k="escala">Horas</span></div>`;
+      + `<span data-k="escala">Horas</span><span data-k="equipe">Equipe ${bf('equipe')}</span></div>`;
     html += `<div class="tabela-titulo">Sobreaviso</div>
       <table class="grid sa-tabela planilha"><thead><tr><th class="name">${cabSA}</th>${cabDias}</tr></thead><tbody>`;
   }
@@ -2658,6 +2661,7 @@ const COLUNAS_ESCALA = {
   horario: { rotulo: 'Horário', valor: (c) => horarioDoTurno(porId(state.turnos, c.turno_id)) },
   horario_fds: { rotulo: 'Horário FDS', valor: (c) => textoFds(c) },
   escala: { rotulo: 'Escala', valor: (c) => (porId(state.turnos, c.turno_id)?.padrao || '').toUpperCase() },
+  equipe: { rotulo: 'Equipe', valor: (c) => c.equipe || 'FIXO' },
 };
 
 const COLUNAS_COLAB = {

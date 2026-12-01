@@ -603,7 +603,8 @@ table.grid tfoot .alerta-fds { margin-left: 2px; font-weight: 800; letter-spacin
 .grid-wrap.oc-contrato .pl > [data-k="contrato"],
 .grid-wrap.oc-horario .pl > [data-k="horario"],
 .grid-wrap.oc-horario_fds .pl > [data-k="horario_fds"],
-.grid-wrap.oc-escala .pl > [data-k="escala"] { display: none; }
+.grid-wrap.oc-escala .pl > [data-k="escala"],
+.grid-wrap.oc-equipe .pl > [data-k="equipe"] { display: none; }
 .popover .col-opcao { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; cursor: pointer; font-size: 13px; }
 .popover .col-opcao:hover { background: var(--surface-2); }
 
