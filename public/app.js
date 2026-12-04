@@ -1693,7 +1693,7 @@ async function aplicarCelula(colaboradorId, data, v) {
   }
 }
 
-const fmtHoras = (h) => `${String(h).replace('.', ',')}h`;
+const fmtHoras = (h) => `${String(Number(h.toFixed(2))).replace('.', ',')}h`;
 
 // Padrão "12,F,5" → [12, null, 5] (null = folga).
 const lerSerie = (padrao) => (padrao ? padrao.split(',').map((t) => (t === 'F' ? null : Number(t))) : []);
@@ -3753,6 +3753,7 @@ function dialogBancoHoras(c) {
           <section class="bh-acao" ${paginaAcao === 0 ? '' : 'hidden'}>
             <label class="field"><span>Tipo de desconto</span><select data-bh-folga-modo>
               <option value="DIA">Dia completo (${fmtHoras(HORAS_POR_DIA_BH)})</option>
+              <option value="DIA12">Dia completo (12h)</option>
               <option value="PARCIAL">Parcial (horas na entrada ou na saída)</option>
             </select></label>
             <label class="field"><span>Dia</span><input type="date" data-bh-folga-data></label>
@@ -3924,7 +3925,7 @@ function dialogBancoHoras(c) {
       dialogForm.querySelector('[data-bh-parcial]').hidden = !parcial;
       dialogForm.querySelector('[data-bh-folga-dica]').textContent = parcial
         ? 'Desconta as horas informadas; a pessoa trabalha no dia e a escala mostra meio quadrado roxo (em cima = entrada, embaixo = saída).'
-        : `Desconta ${fmtHoras(HORAS_POR_DIA_BH)} (1 dia) e marca o dia em roxo na escala.`;
+        : `Desconta ${fmtHoras(modoEl.value === 'DIA12' ? 12 : HORAS_POR_DIA_BH)} (1 dia) e marca o dia em roxo na escala.`;
     };
     $('[data-bh-agendar]', dialogForm).onclick = async () => {
       const data = dialogForm.querySelector('[data-bh-folga-data]').value;
