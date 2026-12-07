@@ -673,6 +673,7 @@ dialog.larga footer { border-top: 1px solid var(--border); }
 .bh-historico tr:last-child td { border-bottom: 0; }
 .bh-historico .bh-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .bh-historico tr.bh-mes-atual td { background: color-mix(in srgb, var(--primary) 6%, transparent); font-weight: 600; }
+.bh-historico tbody tr.bh-faixa-par td { background: color-mix(in srgb, var(--text) 4%, transparent); }
 .bh-carrossel { display: grid; gap: 12px; padding: 12px 14px 14px; border: 1px solid var(--border); border-radius: var(--radius); }
 .bh-carrossel-nav { display: flex; align-items: center; gap: 6px; }
 .bh-carrossel-abas { flex: 1; display: flex; gap: 4px; padding: 3px; border-radius: 9px; background: var(--surface-2); }

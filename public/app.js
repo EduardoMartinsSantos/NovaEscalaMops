@@ -3699,7 +3699,9 @@ function dialogBancoHoras(c) {
     // Histórico com todos os lançamentos, mais recente primeiro (id crescente = ordem de lançamento).
     // Saldo do topo = mês vigente (saldo inicial + lançamentos do mês).
     const mes = mesAtual();
-    const lista = (state.bancoHoras || []).filter((l) => l.colaborador_id === c.id).sort((a, b) => b.id - a.id);
+    const lista = (state.bancoHoras || [])
+      .filter((l) => l.colaborador_id === c.id)
+      .sort((a, b) => b.data.localeCompare(a.data) || b.id - a.id);
     const inicial = saldoInicialBH(c.id, mes);
     const total = saldoBH(c.id, mes);
     // Meses com saldo inicial ou lançamentos do colaborador, mais o mês aberto na tela; mais recente primeiro.
@@ -3819,10 +3821,17 @@ function dialogBancoHoras(c) {
           <span class="bh-rotulo">Histórico de lançamentos${lista.length ? ` <span class="bh-chip">${lista.length}</span>` : ''}</span>
           ${
             lista.length
-              ? `<div class="bh-tabela-wrap bh-rolagem"><table class="list bh-historico"><thead><tr><th>Data</th><th class="bh-num">Horas</th><th>Observação</th><th></th></tr></thead><tbody>${lista
-                  .map(
-                    (l) =>
-                      `<tr><td class="muted">${
+              ? (() => {
+                  let mesAnterior = null;
+                  let faixaPar = false;
+                  const linhas = lista
+                    .map((l) => {
+                      const mesL = l.data.slice(0, 7);
+                      if (mesL !== mesAnterior) {
+                        faixaPar = !faixaPar;
+                        mesAnterior = mesL;
+                      }
+                      return `<tr class="${faixaPar ? 'bh-faixa-par' : ''}"><td class="muted">${
                         l.tipo === 'FOLGA'
                           ? '<i class="bh-ponto-folga" title="Agendada pelo Banco de Horas (está roxa na escala)"></i>'
                           : l.tipo === 'FOLGA_PARCIAL'
@@ -3832,9 +3841,11 @@ function dialogBancoHoras(c) {
                         l.horas < 0 ? 'neg' : 'pos'
                       }">${fmtHorasSinal(l.horas)}</td><td>${esc(l.observacao || '')}</td><td class="actions"><button type="button" class="ghost danger icon" data-bh-del="${
                         l.id
-                      }" data-bh-del-tipo="${l.tipo}" title="Excluir">✕</button></td></tr>`
-                  )
-                  .join('')}</tbody></table></div>`
+                      }" data-bh-del-tipo="${l.tipo}" title="Excluir">✕</button></td></tr>`;
+                    })
+                    .join('');
+                  return `<div class="bh-tabela-wrap bh-rolagem"><table class="list bh-historico"><thead><tr><th>Data</th><th class="bh-num">Horas</th><th>Observação</th><th></th></tr></thead><tbody>${linhas}</tbody></table></div>`;
+                })()
               : '<p class="muted vazio">Nenhum lançamento ainda.</p>'
           }
         </section>
