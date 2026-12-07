@@ -13,6 +13,7 @@
   --shadow: 0 8px 28px rgba(15, 23, 42, .14);
   --radius: 10px;
   --roxo-banco: #ddd3f7; /* folga do banco de horas: dia completo e parcial usam a mesma cor */
+  --roxo-extra: #8b5cf6; /* período coberto por uma Escala Extraordinária (Escala normal) */
   color-scheme: light;
 }
 
@@ -217,13 +218,20 @@ table.extra-grade thead th { background: #1f3b64; color: #fff; }
 table.extra-grade thead th small { color: #c9d6ea; }
 table.extra-grade td.ee-cel { cursor: pointer; }
 table.extra-grade td.ee-cel:hover { outline: 2px solid var(--primary); outline-offset: -2px; }
-/* Sem turno = folga/vermelho; com turno = trabalho/verde — mesmas cores da Escala normal (td.p-folga/p-trab). */
+/* Sem turno = folga/vermelho; com turno = trabalho/verde; férias/banco — mesmas cores da Escala normal. */
 table.extra-grade td.ee-folga { background: #e6a5a5; }
 table.extra-grade td.ee-trab { background: #c6efce; }
+table.extra-grade td.ee-ferias { background: #bdd7ee; color: #1f3b64; }
+/* Folga de banco de horas refletida da Escala normal: só informativo, não editável aqui. */
+table.extra-grade td.ee-banco { background: var(--roxo-banco); color: #4c1d95; }
 @media (prefers-color-scheme: dark) {
   table.extra-grade td.ee-folga { background: #5c2626; }
   table.extra-grade td.ee-trab { background: #1f4d2b; }
+  table.extra-grade td.ee-ferias { background: #1e3a5f; color: #cfe3fa; }
+  table.extra-grade td.ee-banco { background: var(--roxo-banco); color: #d9c8f5; }
 }
+/* Período coberto por uma Escala Extraordinária, marcado na Escala normal. */
+table.grid.planilha thead th.ee-periodo { border-bottom: 3px solid var(--roxo-extra); }
 table.extra-grade td.ee-sa-cel { cursor: pointer; font-weight: 700; }
 table.extra-grade td.ee-sa-cel:hover { outline: 2px solid var(--primary); outline-offset: -2px; }
 table.extra-grade .torre-col { min-width: 48px; }

@@ -125,8 +125,9 @@ const state = {
   escalaEditando: false, // trava a escala por padrão; "Editar" libera, "Salvar" trava de novo
   pincel: null, // valor aplicado direto ao clicar/arrastar nas células
   eeEditando: false, // trava exclusão de turno/colaborador na Escala Extraordinária; "Habilitar exclusão" libera
-  eePincel: null, // turno_id ('' = vazio/folga) aplicado direto ao clicar/arrastar nas células da Escala Extraordinária
+  eePincel: null, // 'TRABALHO'|'FOLGA'|'FERIAS'|'' (limpar), aplicado direto ao clicar/arrastar nas células da Escala Extraordinária
   filtrosEscalaExtra: {}, // filtro por coluna da Escala Extraordinária (hoje só "torre"), estilo Excel
+  periodosExtra: [], // períodos (data_inicio/data_fim) das escalas extraordinárias do mês aberto, pra marcar a Escala normal
   bancoHoras: null, // lançamentos do banco de horas (carregado ao abrir a tela)
   bhSaldos: null, // saldos iniciais mensais do banco de horas ({ colaborador_id, mes, saldo_inicial })
   filtroBH: { busca: '' },
@@ -461,6 +462,7 @@ async function carregarEscala() {
   if (btnFolgas) btnFolgas.onclick = exportarFolgasPlanejadas;
   try {
     state.escala = await api('GET', `/escala?mes=${state.mes}`);
+    await carregarPeriodosExtraDoMes();
     if (state.agrupar === 'extra') await carregarEscalaExtraDoMes();
     renderGrade();
   } catch (e) {
@@ -468,12 +470,17 @@ async function carregarEscala() {
   }
 }
 
-// Escala Extraordinária: independente da escala real — só as que cruzam o mês aberto, com turnos/pessoas já resolvidos.
-async function carregarEscalaExtraDoMes() {
+// Períodos das escalas extraordinárias que cruzam o mês aberto (leve, só pra marcar os dias na Escala
+// normal — carregado sempre, independente da aba ativa).
+async function carregarPeriodosExtraDoMes() {
   const inicioMes = `${state.mes}-01`;
   const fimMes = `${state.mes}-31`; // comparação lexicográfica; "31" serve de teto mesmo em mês mais curto
-  const lista = (await api('GET', '/escalas-extraordinarias')).filter((e) => e.data_inicio <= fimMes && e.data_fim >= inicioMes);
-  state.escalasExtraDoMes = await Promise.all(lista.map((e) => api('GET', `/escalas-extraordinarias/${e.id}`)));
+  state.periodosExtra = (await api('GET', '/escalas-extraordinarias')).filter((e) => e.data_inicio <= fimMes && e.data_fim >= inicioMes);
+}
+
+// Escala Extraordinária: os cartões completos (turnos/pessoas/células já resolvidos) dos períodos acima.
+async function carregarEscalaExtraDoMes() {
+  state.escalasExtraDoMes = await Promise.all(state.periodosExtra.map((e) => api('GET', `/escalas-extraordinarias/${e.id}`)));
 }
 
 // Busca por nome + filtros por coluna (vale para as três tabelas da escala e para o Excel).
@@ -742,6 +749,8 @@ function classePlanilha(cel) {
 
 const horarioDoTurno = (t) => (t ? `${t.inicio} às ${t.fim}` : '');
 const ehFimDeSemana = (data) => [0, 6].includes(new Date(`${data}T12:00:00`).getDay());
+// Dia coberto por alguma Escala Extraordinária do mês (marca o cabeçalho na Escala normal).
+const estaEmPeriodoExtra = (d) => (state.periodosExtra || []).some((p) => d >= p.data_inicio && d <= p.data_fim);
 // Turno de fim de semana: um turno, nenhum (usa o normal) ou "Não participa" (fds_participa = 0, enviado como 'NP').
 const naoParticipaFds = (c) => c?.fds_participa === 0;
 const valorFds = (c) => (naoParticipaFds(c) ? 'NP' : c?.turno_fds_id ?? null);
@@ -989,21 +998,24 @@ function passaFiltroExtra(c) {
   return !sel || sel.has(codigoDe(state.torres, c?.torre_id));
 }
 
-function cartaoEscalaExtra(e, editavel, podeExcluir) {
+function cartaoEscalaExtra(e, editavel, podeExcluir, escalaReal) {
   const dias = diasExtra(e);
   const cel = new Map(e.celulas.map((c) => [`${c.colaborador_id}|${c.data}`, c]));
   const colTorre = (c) => `<td class="torre-col">${tagTorre(porId(state.torres, c?.torre_id))}</td>`;
   const celulasDe = (id) =>
     dias
       .map((d) => {
+        const banco = escalaReal?.get(`${id}|${d}`)?.tipo === 'FOLGA_BANCO';
         const x = cel.get(`${id}|${d}`);
-        const turno = x ? porId(state.turnos, x.turno_id) : null;
+        const turno = x?.tipo !== 'FERIAS' && x ? porId(state.turnos, x.turno_id) : null;
+        const ferias = x?.tipo === 'FERIAS';
         const we = [0, 6].includes(diaSemana(d)) ? 'we' : '';
-        // Sem turno = folga/vermelho, igual à Escala normal.
-        const corCel = turno ? 'ee-trab' : 'ee-folga';
+        // Banco de horas tem prioridade visual (a pessoa já tem folga agendada); senão turno/férias/folga, igual à Escala normal.
+        const corCel = banco ? 'ee-banco' : turno ? 'ee-trab' : ferias ? 'ee-ferias' : 'ee-folga';
+        const conteudo = banco ? 'Banco' : turno ? tagTurno(turno) : ferias ? 'Férias' : '';
         return editavel
-          ? `<td class="${we} ${corCel} ee-cel" data-ee-cel="${e.id}:${id}:${d}">${turno ? tagTurno(turno) : ''}</td>`
-          : `<td class="${we} ${corCel}">${turno ? tagTurno(turno) : ''}</td>`;
+          ? `<td class="${we} ${corCel} ee-cel" data-ee-cel="${e.id}:${id}:${d}">${conteudo}</td>`
+          : `<td class="${we} ${corCel}">${conteudo}</td>`;
       })
       .join('');
   const grupos = e.turnos.length
@@ -1082,23 +1094,23 @@ function cartaoEscalaExtra(e, editavel, podeExcluir) {
   </div>`;
 }
 
-// Pincel da Escala Extraordinária: '' = vazio/folga, turno_id = aquele turno. null = nenhum pincel armado.
+// Pincel da Escala Extraordinária: mesmos 4 pincéis da Escala normal (Trabalho/Folga/Férias/Limpar).
+// Trabalho sempre usa o turno do próprio grupo da linha — não dá mais pra pintar um turno diferente.
 let eePintando = false;
 document.addEventListener('mouseup', () => (eePintando = false));
 
-// Barra "Pincel" + trava de exclusão da Escala Extraordinária — mesmo princípio da legenda da Escala normal
-// (clicar arma o pincel; clique ou arraste numa célula aplica na hora).
+// Barra "Pincel" + trava de exclusão da Escala Extraordinária — mesmo princípio e mesmas classes/cores
+// (quadrado q-trabalho/q-folga/q-ferias/q-limpar) da legenda da Escala normal (renderLegenda).
 function legendaExtra() {
-  const chips = [{ id: '', codigo: '', nome: 'Vazio / folga', cor: '#d9534f' }, ...state.turnos.filter((t) => t.ativo)]
-    .map(
-      (t) =>
-        `<button type="button" data-ee-pincel="${esc(t.id)}" class="pincel-cor ${
-          state.eePincel === t.id ? 'active' : ''
-        }" title="${esc(t.id === '' ? t.nome : `${t.codigo} — ${t.nome}`)}" aria-label="${esc(t.nome)}"><span class="quadrado" style="--q:${esc(
-          t.cor || '#9ca3af'
-        )}"></span></button>`
-    )
-    .join('');
+  const quadrado = (v, cls, nome) =>
+    `<button type="button" data-ee-pincel="${esc(v)}" class="pincel-cor ${
+      state.eePincel === v ? 'active' : ''
+    }" title="${esc(nome)}" aria-label="${esc(nome)}"><span class="quadrado ${cls}"></span></button>`;
+  const chips =
+    quadrado('TRABALHO', 'q-trabalho', 'Trabalho') +
+    quadrado('FOLGA', 'q-folga', 'Folga') +
+    quadrado('FERIAS', 'q-ferias', 'Férias') +
+    quadrado('', 'q-limpar', 'Limpar');
   return `<div class="legend ee-legend">
     <button type="button" class="${state.eeEditando ? 'primary' : ''}" data-ee-lock>${
       state.eeEditando ? '✓ Concluir edição' : '✎ Habilitar exclusão'
@@ -1109,20 +1121,30 @@ function legendaExtra() {
   </div>`;
 }
 
-// Aplica um turno (ou '' = vazio/folga) numa célula da Escala Extraordinária — clique direto ou arraste do
-// pincel, igual à Escala normal: atualiza a tela na hora e manda pro servidor em segundo plano.
-async function aplicarCelulaExtra(eeId, colaboradorId, data, turnoId) {
+// Aplica o pincel ativo numa célula da Escala Extraordinária — clique direto ou arraste do pincel,
+// igual à Escala normal: atualiza a tela na hora e manda pro servidor em segundo plano.
+// Trabalho resolve o turno do próprio grupo (turnoGrupoId); Férias grava tipo FERIAS (sem turno);
+// Folga/Limpar apagam a célula (vazio/folga — aqui não existe padrão semanal pra "limpar" voltar).
+async function aplicarCelulaExtra(eeId, colaboradorId, data, pincel, turnoGrupoId) {
   const ee = (state.escalasExtraDoMes || []).find((x) => x.id === eeId);
   if (!ee) return;
-  const v = turnoId === '' ? null : turnoId;
+  let turnoId = null;
+  let tipo = 'TURNO';
+  if (pincel === 'TRABALHO') {
+    turnoId = ee.turnos.find((g) => g.id === turnoGrupoId)?.turno_id ?? null;
+    if (!turnoId) return;
+  } else if (pincel === 'FERIAS') {
+    tipo = 'FERIAS';
+  }
   const i = ee.celulas.findIndex((c) => c.colaborador_id === colaboradorId && c.data === data);
-  const atual = i >= 0 ? ee.celulas[i].turno_id : null;
-  if (atual === v) return;
+  const atual = i >= 0 ? ee.celulas[i] : null;
+  const igual = tipo === 'FERIAS' ? atual?.tipo === 'FERIAS' : turnoId ? atual?.turno_id === turnoId && atual?.tipo === 'TURNO' : !atual;
+  if (igual) return;
   if (i >= 0) ee.celulas.splice(i, 1);
-  if (v) ee.celulas.push({ colaborador_id: colaboradorId, data, turno_id: v });
+  if (turnoId || tipo === 'FERIAS') ee.celulas.push({ colaborador_id: colaboradorId, data, turno_id: turnoId, tipo });
   renderGradeExtra($('#grid'));
   try {
-    await api('PUT', `/escalas-extraordinarias/${eeId}/celula`, { colaborador_id: colaboradorId, data, turno_id: v });
+    await api('PUT', `/escalas-extraordinarias/${eeId}/celula`, { colaborador_id: colaboradorId, data, turno_id: turnoId, tipo });
   } catch (err) {
     toast(err.message, true);
     await carregarEscalaExtraDoMes();
@@ -1132,7 +1154,8 @@ async function aplicarCelulaExtra(eeId, colaboradorId, data, turnoId) {
 
 function pintarExtra(td) {
   const [eeId, colabId, data] = td.dataset.eeCel.split(':');
-  aplicarCelulaExtra(Number(eeId), Number(colabId), data, state.eePincel);
+  const grupo = td.closest('tr[data-ee-grupo]')?.dataset.eeGrupo.split(':')[1];
+  aplicarCelulaExtra(Number(eeId), Number(colabId), data, state.eePincel, Number(grupo));
 }
 
 // Lança/remove horas de sobreaviso num dia — clique liga (horasPontuais(), já usado pelo sobreaviso
@@ -1177,11 +1200,13 @@ function renderGradeExtra(wrap) {
   const lista = state.escalasExtraDoMes || [];
   const admin = !!state.usuario?.admin;
   const podeExcluir = admin && state.eeEditando;
+  // Folgas de banco da Escala normal (mesmo mês) refletidas (só visual) na grade da Extraordinária.
+  const escalaReal = new Map((state.escala?.celulas || []).map((c) => [`${c.colaborador_id}|${c.data}`, c]));
   const cartoes = !lista.length
     ? `<div class="empty">Nenhuma escala extraordinária neste mês.${
         admin ? ' <button class="ghost" data-ee-criar>+ Criar escala extraordinária</button>' : ' Peça a um admin pra criar uma.'
       }</div>`
-    : lista.map((e) => cartaoEscalaExtra(e, admin, podeExcluir)).join('');
+    : lista.map((e) => cartaoEscalaExtra(e, admin, podeExcluir, escalaReal)).join('');
   wrap.innerHTML = (admin ? legendaExtra() : '') + cartoes;
   if (!admin) return;
   const recarregar = () => carregarEscalaExtraDoMes().then(() => renderGradeExtra(wrap));
@@ -1192,7 +1217,7 @@ function renderGradeExtra(wrap) {
     }
     const pincelBtn = e.target.closest('[data-ee-pincel]');
     if (pincelBtn) {
-      const v = pincelBtn.dataset.eePincel === '' ? '' : Number(pincelBtn.dataset.eePincel);
+      const v = pincelBtn.dataset.eePincel;
       state.eePincel = state.eePincel === v ? null : v;
       return renderGradeExtra(wrap);
     }
@@ -1438,7 +1463,12 @@ function renderGrade() {
     + `<span data-k="horario_fds">Horário FDS ${bf('horario_fds')}</span><span data-k="escala">Escala ${bf('escala')}</span>`
     + `<span data-k="equipe">Equipe ${bf('equipe')}</span></div>`;
   const cabDias = dias
-    .map((d) => `<th class="${clsDia(d)}">${SEMANA_ABREV[diaSemana(d)]}<small>${d.slice(8)}/${d.slice(5, 7)}</small></th>`)
+    .map(
+      (d) =>
+        `<th class="${clsDia(d)} ${estaEmPeriodoExtra(d) ? 'ee-periodo' : ''}" title="${
+          estaEmPeriodoExtra(d) ? 'Dia coberto por uma Escala Extraordinária' : ''
+        }">${SEMANA_ABREV[diaSemana(d)]}<small>${d.slice(8)}/${d.slice(5, 7)}</small></th>`
+    )
     .join('');
   // Uma tabela de escala (cabeçalho, grupos e a linha "Em serviço" dos seus colaboradores).
   const tabelaEscala = (chave, grupos, membros, vazio) => {
@@ -4569,9 +4599,10 @@ async function refrescarEscalaExtraUI() {
   try {
     await carregarEscalasExtra();
     if ($('#bloco-escalas-extraordinarias')) atualizarCadastros();
-    if (state.agrupar === 'extra' && $('#grid')) {
-      await carregarEscalaExtraDoMes();
-      renderGrade();
+    if (state.escala) {
+      await carregarPeriodosExtraDoMes();
+      if (state.agrupar === 'extra' && $('#grid')) await carregarEscalaExtraDoMes();
+      if ($('#grid')) renderGrade();
     }
   } catch (e) {
     toast(e.message, true);
