@@ -463,7 +463,9 @@ async function carregarEscala() {
   try {
     state.escala = await api('GET', `/escala?mes=${state.mes}`);
     await carregarPeriodosExtraDoMes();
-    if (state.agrupar === 'extra') await carregarEscalaExtraDoMes();
+    // Cartões completos (roster) sempre carregados, não só na aba Extraordinária: a Escala normal precisa
+    // saber quem está escalado em cada período pra destacar as células que serão substituídas.
+    await carregarEscalaExtraDoMes();
     renderGrade();
   } catch (e) {
     toast(e.message, true);
@@ -751,6 +753,16 @@ const horarioDoTurno = (t) => (t ? `${t.inicio} às ${t.fim}` : '');
 const ehFimDeSemana = (data) => [0, 6].includes(new Date(`${data}T12:00:00`).getDay());
 // Dia coberto por alguma Escala Extraordinária do mês (marca o cabeçalho na Escala normal).
 const estaEmPeriodoExtra = (d) => (state.periodosExtra || []).some((p) => d >= p.data_inicio && d <= p.data_fim);
+
+// Dia de um colaborador específico que será substituído por uma Escala Extraordinária: ele está escalado
+// (turno ou sobreaviso) numa escala extraordinária cujo período cobre esse dia.
+const diaSubstituidoPorExtra = (colaboradorId, d) =>
+  (state.escalasExtraDoMes || []).some(
+    (ee) =>
+      d >= ee.data_inicio &&
+      d <= ee.data_fim &&
+      (ee.turnos.some((g) => g.colaborador_ids.includes(colaboradorId)) || (ee.sobreaviso?.colaborador_ids || []).includes(colaboradorId))
+  );
 // Turno de fim de semana: um turno, nenhum (usa o normal) ou "Não participa" (fds_participa = 0, enviado como 'NP').
 const naoParticipaFds = (c) => c?.fds_participa === 0;
 const valorFds = (c) => (naoParticipaFds(c) ? 'NP' : c?.turno_fds_id ?? null);
@@ -1497,10 +1509,13 @@ function renderGrade() {
         for (const d of dias) {
           const x = cel.get(`${c.id}|${d}`);
           const cp = comp.get(`${c.id}|${d}`) || [];
-          const titulo = [tituloCelula(x), ...cp.map(textoCompensacao)].filter(Boolean).join('\n');
-          t += `<td class="cell ${clsDia(d)} ${classePlanilha(x)} ${classeCompensacao(cp)}" data-c="${c.id}" data-d="${d}" title="${esc(
-            titulo
-          )}">${textoPlanilha(x, c)}</td>`;
+          const substituido = diaSubstituidoPorExtra(c.id, d);
+          const titulo = [tituloCelula(x), ...cp.map(textoCompensacao), substituido ? 'Dia substituído por uma Escala Extraordinária' : '']
+            .filter(Boolean)
+            .join('\n');
+          t += `<td class="cell ${clsDia(d)} ${classePlanilha(x)} ${classeCompensacao(cp)} ${substituido ? 'ee-substitui' : ''}" data-c="${
+            c.id
+          }" data-d="${d}" title="${esc(titulo)}">${textoPlanilha(x, c)}</td>`;
         }
         t += '</tr>';
       }
@@ -4641,7 +4656,7 @@ async function refrescarEscalaExtraUI() {
     if ($('#bloco-escalas-extraordinarias')) atualizarCadastros();
     if (state.escala) {
       await carregarPeriodosExtraDoMes();
-      if (state.agrupar === 'extra' && $('#grid')) await carregarEscalaExtraDoMes();
+      await carregarEscalaExtraDoMes();
       if ($('#grid')) renderGrade();
     }
   } catch (e) {

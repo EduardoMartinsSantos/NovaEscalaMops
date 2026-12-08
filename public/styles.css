@@ -232,6 +232,11 @@ table.extra-grade td.ee-banco { background: var(--roxo-banco); color: #4c1d95; }
 }
 /* Período coberto por uma Escala Extraordinária, marcado na Escala normal. */
 table.grid.planilha thead th.ee-periodo { border-bottom: 3px solid var(--roxo-extra); }
+/* Dia de um colaborador específico que será substituído pela Escala Extraordinária (não é só o período no
+   cabeçalho — é a pessoa estar escalada lá). Listra diagonal roxa por cima da cor normal da célula. */
+table.grid.planilha td.cell.ee-substitui {
+  background-image: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--roxo-extra) 35%, transparent) 6px 9px);
+}
 table.extra-grade td.ee-sa-cel { cursor: pointer; font-weight: 700; }
 table.extra-grade td.ee-sa-cel:hover { outline: 2px solid var(--primary); outline-offset: -2px; }
 table.extra-grade .torre-col { min-width: 48px; }
