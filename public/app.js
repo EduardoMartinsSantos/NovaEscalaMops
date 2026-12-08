@@ -399,6 +399,7 @@ function viewEscala() {
         toast(err.message, true);
       }
     }
+    renderLegenda();
     renderGrade();
   };
 
@@ -1646,7 +1647,9 @@ const podeEditarEscala = () => !!state.usuario?.admin && state.escalaEditando;
 function renderLegenda() {
   const el = $('#legenda');
   if (!el) return;
-  if (!podeEditarEscala()) {
+  // Na aba Extraordinária a grade é outra (própria legenda, dentro de #grid) — esses pincéis (Trabalho,
+  // Série variável/fixa, Padrão de trabalho) não se aplicam lá; sem isso, sobravam 2 barras de pincel juntas.
+  if (!podeEditarEscala() || state.agrupar === 'extra') {
     state.pincel = null;
     el.innerHTML = '';
     return;
