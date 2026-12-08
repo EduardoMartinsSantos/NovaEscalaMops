@@ -124,7 +124,6 @@ const state = {
   escala: null,
   escalaEditando: false, // trava a escala por padrão; "Editar" libera, "Salvar" trava de novo
   pincel: null, // valor aplicado direto ao clicar/arrastar nas células
-  eeEditando: false, // trava edição (pintar/arrastar/excluir) na Escala Extraordinária; "Habilitar edição" libera
   eePincel: null, // 'TRABALHO'|'FOLGA'|'FERIAS'|'' (limpar), aplicado direto ao clicar/arrastar nas células da Escala Extraordinária
   filtrosEscalaExtra: {}, // filtro por coluna da Escala Extraordinária (hoje só "torre"), estilo Excel
   periodosExtra: [], // períodos (data_inicio/data_fim) das escalas extraordinárias do mês aberto, pra marcar a Escala normal
@@ -440,6 +439,7 @@ function renderAcoesEscala() {
     salvar.onclick = () => {
       state.escalaEditando = false;
       state.pincel = null;
+      state.eePincel = null;
       limparPrevia();
       renderAcoesEscala();
       renderLegenda();
@@ -1001,8 +1001,8 @@ function diasExtra(e) {
 
 // Uma escala extraordinária, como cartão com grade dia-a-dia. Admin edita direto aqui (sem diálogo):
 // botão "+ Adicionar colaborador" e clique em qualquer célula escolhem turno/pessoa na hora (ou pelo pincel).
-// "editavel" e "podeExcluir" chegam iguais (admin && state.eeEditando): com a trava fechada, a tela é só
-// consulta; "Habilitar edição" libera pintar células, arrastar, adicionar e remover turno/colaborador.
+// "editavel" e "podeExcluir" chegam iguais (podeEditarEscala()): mesma trava "Editar"/"Salvar" do topo da
+// tela (única pra tela toda); com a escala travada, a Extraordinária é só consulta.
 // Torre do colaborador passa pelo filtro "Torre" (estilo Excel, igual à Escala normal) — sem filtro
 // ativo, todo mundo passa.
 function passaFiltroExtra(c) {
@@ -1114,8 +1114,9 @@ function cartaoEscalaExtra(e, editavel, podeExcluir, escalaReal) {
 let eePintando = false;
 document.addEventListener('mouseup', () => (eePintando = false));
 
-// Barra "Pincel" + trava de edição da Escala Extraordinária — mesmo princípio e mesmas classes/cores
-// (quadrado q-trabalho/q-folga/q-ferias/q-limpar/q-sobreaviso) da legenda da Escala normal (renderLegenda).
+// Barra "Pincel" da Escala Extraordinária — só aparece com a Escala em modo edição (mesma trava "Editar"/
+// "Salvar" do topo da tela, única pra tela toda). Mesmas classes/cores (quadrado q-trabalho/q-folga/
+// q-ferias/q-limpar/q-sobreaviso) da legenda da Escala normal (renderLegenda).
 function legendaExtra() {
   const quadrado = (v, cls, nome) =>
     `<button type="button" data-ee-pincel="${esc(v)}" class="pincel-cor ${
@@ -1128,16 +1129,8 @@ function legendaExtra() {
     quadrado('', 'q-limpar', 'Limpar') +
     quadrado('SOBREAVISO', 'q-sobreaviso', 'Sobreaviso');
   return `<div class="legend ee-legend">
-    <button type="button" class="${state.eeEditando ? 'primary' : ''}" data-ee-lock>${
-      state.eeEditando ? '✓ Concluir edição' : '✎ Habilitar edição'
-    }</button>
-    ${
-      state.eeEditando
-        ? `<span class="legend-sep"></span>
     <span class="label">Pincel:</span>${chips}
-    ${state.eePincel !== null ? '<span class="label" style="margin-left:8px">Pincel ativo — Esc para sair</span>' : ''}`
-        : '<span class="label muted" style="margin-left:8px">Tela travada — clique em "Habilitar edição" pra pintar, arrastar ou excluir.</span>'
-    }
+    ${state.eePincel !== null ? '<span class="label" style="margin-left:8px">Pincel ativo — Esc para sair</span>' : ''}
   </div>`;
 }
 
@@ -1224,16 +1217,21 @@ async function reordenarColaboradorExtra(eeId, turnoGrupoId, ids) {
 }
 
 // Grade dia-a-dia (mesmo padrão visual da Escala normal: dias em coluna, colaboradores em linha) das
-// escalas extraordinárias do mês. Admin edita direto na tela; quem não é admin só vê.
+// escalas extraordinárias do mês. Admin edita direto na tela (com a escala em modo edição); quem não é
+// admin, ou com a escala travada, só vê.
 function renderGradeExtra(wrap) {
   const lista = state.escalasExtraDoMes || [];
   const admin = !!state.usuario?.admin;
-  const podeExcluir = admin && state.eeEditando;
+  const podeExcluir = podeEditarEscala();
   // Folgas de banco da Escala normal (mesmo mês) refletidas (só visual) na grade da Extraordinária.
   const escalaReal = new Map((state.escala?.celulas || []).map((c) => [`${c.colaborador_id}|${c.data}`, c]));
   const cartoes = !lista.length
     ? `<div class="empty">Nenhuma escala extraordinária neste mês.${
-        admin ? ' <button class="ghost" data-ee-criar>+ Criar escala extraordinária</button>' : ' Peça a um admin pra criar uma.'
+        podeExcluir
+          ? ' <button class="ghost" data-ee-criar>+ Criar escala extraordinária</button>'
+          : admin
+            ? ' Clique em Editar, no topo da tela, pra criar uma.'
+            : ' Peça a um admin pra criar uma.'
       }</div>`
     : lista.map((e) => cartaoEscalaExtra(e, podeExcluir, podeExcluir, escalaReal)).join('');
   // innerHTML troca os nós do zero a cada clique (pincel) — sem isso, o scroll horizontal de cada cartão
@@ -1241,18 +1239,13 @@ function renderGradeExtra(wrap) {
   const scrolls = new Map(
     [...wrap.querySelectorAll('[data-ee-wrap]')].map((el) => [el.dataset.eeWrap, el.scrollLeft])
   );
-  wrap.innerHTML = (admin ? legendaExtra() : '') + cartoes;
+  wrap.innerHTML = (podeExcluir ? legendaExtra() : '') + cartoes;
   wrap.querySelectorAll('[data-ee-wrap]').forEach((el) => {
     if (scrolls.has(el.dataset.eeWrap)) el.scrollLeft = scrolls.get(el.dataset.eeWrap);
   });
   if (!admin) return;
   const recarregar = () => carregarEscalaExtraDoMes().then(() => renderGradeExtra(wrap));
   wrap.onclick = (e) => {
-    if (e.target.closest('[data-ee-lock]')) {
-      state.eeEditando = !state.eeEditando;
-      if (!state.eeEditando) state.eePincel = null;
-      return renderGradeExtra(wrap);
-    }
     const pincelBtn = e.target.closest('[data-ee-pincel]');
     if (pincelBtn) {
       const v = pincelBtn.dataset.eePincel;
@@ -1401,7 +1394,7 @@ function renderGradeExtra(wrap) {
   if (!wrap.dataset.eeArrastoLigado) {
     wrap.dataset.eeArrastoLigado = '1';
     wrap.addEventListener('mousedown', (e) => {
-      if (!state.usuario?.admin || !state.eeEditando || state.eePincel === null || e.button !== 0) return;
+      if (!podeEditarEscala() || state.eePincel === null || e.button !== 0) return;
       const td = e.target.closest('[data-ee-cel]');
       if (td) {
         e.preventDefault();
