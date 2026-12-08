@@ -3789,6 +3789,7 @@ function dialogBancoHoras(c) {
               <option value="PARCIAL">Parcial (horas na entrada ou na saída)</option>
             </select></label>
             <label class="field"><span>Dia</span><input type="date" data-bh-folga-data></label>
+            <p class="hint" data-bh-folga-colegas hidden></p>
             <div class="row" data-bh-parcial hidden>
               <label class="field"><span>Horas a descontar</span><input type="text" inputmode="decimal" data-bh-folga-horas placeholder="Ex.: 1 ou 2,5"></label>
               <label class="field"><span>Horário do desconto</span><select data-bh-folga-momento>
@@ -3967,6 +3968,19 @@ function dialogBancoHoras(c) {
       dialogForm.querySelector('[data-bh-folga-dica]').textContent = parcial
         ? 'Desconta as horas informadas; a pessoa trabalha no dia e a escala mostra meio quadrado roxo (em cima = entrada, embaixo = saída).'
         : `Desconta ${fmtHoras(modoEl.value === 'DIA12' ? 12 : HORAS_POR_DIA_BH)} (1 dia) e marca o dia em roxo na escala.`;
+    };
+    const dataEl = dialogForm.querySelector('[data-bh-folga-data]');
+    dataEl.onchange = () => {
+      const colegasEl = dialogForm.querySelector('[data-bh-folga-colegas]');
+      const data = dataEl.value;
+      const colegas = data
+        ? (state.bancoHoras || [])
+            .filter((l) => l.data === data && ['FOLGA', 'FOLGA_PARCIAL'].includes(l.tipo) && l.colaborador_id !== c.id)
+            .map((l) => porId(state.colaboradores, l.colaborador_id)?.nome)
+            .filter(Boolean)
+        : [];
+      colegasEl.hidden = !colegas.length;
+      colegasEl.textContent = colegas.length ? `Também com folga de banco nesse dia: ${colegas.join(', ')}.` : '';
     };
     $('[data-bh-agendar]', dialogForm).onclick = async () => {
       const data = dialogForm.querySelector('[data-bh-folga-data]').value;
