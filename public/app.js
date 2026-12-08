@@ -1396,13 +1396,8 @@ function renderGradeExtra(wrap) {
     wrap.dataset.eeArrastoLigado = '1';
     wrap.addEventListener('mousedown', (e) => {
       if (!podeEditarEscala() || state.eePincel === null || e.button !== 0) return;
-      const td = e.target.closest('[data-ee-cel]');
-      if (td) {
-        e.preventDefault();
-        eePintando = true;
-        pintarExtra(td);
-        return;
-      }
+      // Pincel amarelo (Sobreaviso) só vale nas células de sobreaviso; os outros, só nas de turno — sem
+      // isso, arrastar o amarelo por cima da grade de turno caía no "senão" (Folga/Limpar) e apagava a célula.
       if (state.eePincel === 'SOBREAVISO') {
         const saTd = e.target.closest('[data-ee-sa-cel]');
         if (saTd) {
@@ -1410,16 +1405,24 @@ function renderGradeExtra(wrap) {
           eePintando = true;
           pintarSaExtra(saTd);
         }
+        return;
+      }
+      const td = e.target.closest('[data-ee-cel]');
+      if (td) {
+        e.preventDefault();
+        eePintando = true;
+        pintarExtra(td);
       }
     });
     wrap.addEventListener('mouseover', (e) => {
       if (!eePintando) return;
-      const td = e.target.closest('[data-ee-cel]');
-      if (td) return pintarExtra(td);
       if (state.eePincel === 'SOBREAVISO') {
         const saTd = e.target.closest('[data-ee-sa-cel]');
         if (saTd) pintarSaExtra(saTd);
+        return;
       }
+      const td = e.target.closest('[data-ee-cel]');
+      if (td) pintarExtra(td);
     });
     // Arrastar pela alça ⠿ reordena dentro do mesmo grupo de turno — mesma mecânica de
     // ligarEventosGrade (Escala normal), só que grava a ordem num grupo da Extraordinária.
