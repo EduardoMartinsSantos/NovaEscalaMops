@@ -124,7 +124,7 @@ const state = {
   escala: null,
   escalaEditando: false, // trava a escala por padrão; "Editar" libera, "Salvar" trava de novo
   pincel: null, // valor aplicado direto ao clicar/arrastar nas células
-  eeEditando: false, // trava exclusão de turno/colaborador na Escala Extraordinária; "Habilitar exclusão" libera
+  eeEditando: false, // trava edição (pintar/arrastar/excluir) na Escala Extraordinária; "Habilitar edição" libera
   eePincel: null, // 'TRABALHO'|'FOLGA'|'FERIAS'|'' (limpar), aplicado direto ao clicar/arrastar nas células da Escala Extraordinária
   filtrosEscalaExtra: {}, // filtro por coluna da Escala Extraordinária (hoje só "torre"), estilo Excel
   periodosExtra: [], // períodos (data_inicio/data_fim) das escalas extraordinárias do mês aberto, pra marcar a Escala normal
@@ -989,8 +989,8 @@ function diasExtra(e) {
 
 // Uma escala extraordinária, como cartão com grade dia-a-dia. Admin edita direto aqui (sem diálogo):
 // botão "+ Adicionar colaborador" e clique em qualquer célula escolhem turno/pessoa na hora (ou pelo pincel).
-// "editavel" libera adicionar turno/colaborador e pintar células; "podeExcluir" (edição habilitada) também
-// libera remover turno/colaborador.
+// "editavel" e "podeExcluir" chegam iguais (admin && state.eeEditando): com a trava fechada, a tela é só
+// consulta; "Habilitar edição" libera pintar células, arrastar, adicionar e remover turno/colaborador.
 // Torre do colaborador passa pelo filtro "Torre" (estilo Excel, igual à Escala normal) — sem filtro
 // ativo, todo mundo passa.
 function passaFiltroExtra(c) {
@@ -1003,6 +1003,7 @@ function cartaoEscalaExtra(e, editavel, podeExcluir, escalaReal) {
   const cel = new Map(e.celulas.map((c) => [`${c.colaborador_id}|${c.data}`, c]));
   const colTorre = (c) => `<td class="torre-col">${tagTorre(porId(state.torres, c?.torre_id))}</td>`;
   const colTurno = (c) => `<td class="torre-col">${tagTurno(porId(state.turnos, c?.turno_id))}</td>`;
+  const colContrato = (c) => `<td class="torre-col">${tagContrato(porId(state.contratos, c?.contrato_id))}</td>`;
   const celulasDe = (id) =>
     dias
       .map((d) => {
@@ -1028,7 +1029,7 @@ function cartaoEscalaExtra(e, editavel, podeExcluir, escalaReal) {
             ? ` <button type="button" class="ghost" data-ee-add-colab="${e.id}:${g.id}">+ Adicionar colaborador</button>
                 ${podeExcluir ? `<button type="button" class="ghost danger icon" data-ee-del-turno="${e.id}:${g.id}" title="Remover turno">✕</button>` : ''}`
             : '';
-          const cabecalho = `<tr class="group"><td class="name">${tagTurno(turno)} <span class="muted">(${membros.length})</span>${acoesGrupo}</td><td class="torre-col"></td><td class="torre-col"></td><td colspan="${dias.length}"></td></tr>`;
+          const cabecalho = `<tr class="group"><td class="name">${tagTurno(turno)} <span class="muted">(${membros.length})</span>${acoesGrupo}</td><td class="torre-col"></td><td class="torre-col"></td><td class="torre-col"></td><td colspan="${dias.length}"></td></tr>`;
           const linhas = membros.length
             ? membros
                 .map((id) => {
@@ -1037,14 +1038,14 @@ function cartaoEscalaExtra(e, editavel, podeExcluir, escalaReal) {
                   const remover = podeExcluir
                     ? ` <button type="button" class="chip-remover" data-ee-del-colab="${e.id}:${g.id}:${id}" title="Remover">✕</button>`
                     : '';
-                  return `<tr data-colab="${id}" data-ee-grupo="${e.id}:${g.id}"><td class="name">${alca}${esc(c?.nome || '—')}${remover}</td>${colTorre(c)}${colTurno(c)}${celulasDe(id)}</tr>`;
+                  return `<tr data-colab="${id}" data-ee-grupo="${e.id}:${g.id}"><td class="name">${alca}${esc(c?.nome || '—')}${remover}</td>${colTorre(c)}${colTurno(c)}${colContrato(c)}${celulasDe(id)}</tr>`;
                 })
                 .join('')
-            : `<tr><td class="name muted">Ninguém ainda</td><td class="torre-col"></td><td class="torre-col"></td><td colspan="${dias.length}"></td></tr>`;
+            : `<tr><td class="name muted">Ninguém ainda</td><td class="torre-col"></td><td class="torre-col"></td><td class="torre-col"></td><td colspan="${dias.length}"></td></tr>`;
           return cabecalho + linhas;
         })
         .join('')
-    : `<tr><td class="name muted">Nenhum turno adicionado ainda.</td><td class="torre-col"></td><td class="torre-col"></td><td colspan="${dias.length}"></td></tr>`;
+    : `<tr><td class="name muted">Nenhum turno adicionado ainda.</td><td class="torre-col"></td><td class="torre-col"></td><td class="torre-col"></td><td colspan="${dias.length}"></td></tr>`;
 
   // Sobreaviso: seção própria, independente dos turnos — mesmo conceito da Escala normal (linha por
   // colaborador, horas lançadas por dia), sem regra de torre/mês (tudo manual, igual ao resto da Extraordinária).
@@ -1064,7 +1065,7 @@ function cartaoEscalaExtra(e, editavel, podeExcluir, escalaReal) {
   const acoesSa = editavel ? ` <button type="button" class="ghost" data-ee-add-sa="${e.id}">+ Adicionar</button>` : '';
   const sobreaviso =
     editavel || saIds.length
-      ? `<tr class="group sa-group"><td class="name">Sobreaviso <span class="muted">(${saIds.length})</span>${acoesSa}</td><td class="torre-col"></td><td class="torre-col"></td><td colspan="${dias.length}"></td></tr>` +
+      ? `<tr class="group sa-group"><td class="name">Sobreaviso <span class="muted">(${saIds.length})</span>${acoesSa}</td><td class="torre-col"></td><td class="torre-col"></td><td class="torre-col"></td><td colspan="${dias.length}"></td></tr>` +
         (saIds.length
           ? saIds
               .map((id) => {
@@ -1072,11 +1073,11 @@ function cartaoEscalaExtra(e, editavel, podeExcluir, escalaReal) {
                 const remover = podeExcluir
                   ? ` <button type="button" class="chip-remover" data-ee-del-sa="${e.id}:${id}" title="Remover">✕</button>`
                   : '';
-                return `<tr><td class="name">${esc(c?.nome || '—')}${remover}</td>${colTorre(c)}${colTurno(c)}${saCelulasDe(id)}</tr>`;
+                return `<tr><td class="name">${esc(c?.nome || '—')}${remover}</td>${colTorre(c)}${colTurno(c)}${colContrato(c)}${saCelulasDe(id)}</tr>`;
               })
               .join('')
           : editavel
-            ? `<tr><td class="name muted">Ninguém de sobreaviso ainda</td><td class="torre-col"></td><td class="torre-col"></td><td colspan="${dias.length}"></td></tr>`
+            ? `<tr><td class="name muted">Ninguém de sobreaviso ainda</td><td class="torre-col"></td><td class="torre-col"></td><td class="torre-col"></td><td colspan="${dias.length}"></td></tr>`
             : '')
       : '';
 
@@ -1091,7 +1092,7 @@ function cartaoEscalaExtra(e, editavel, podeExcluir, escalaReal) {
     <div class="extra-grade-wrap" data-ee-wrap="${e.id}"><table class="grid extra-grade"><thead><tr><th class="name">Nome</th><th class="th-filtro">Torre ${botaoFiltro(
       'torre',
       state.filtrosEscalaExtra
-    )}</th><th>Turno</th>${cabDias}</tr></thead><tbody>${grupos}${sobreaviso}</tbody></table></div>
+    )}</th><th>Turno</th><th>Contrato</th>${cabDias}</tr></thead><tbody>${grupos}${sobreaviso}</tbody></table></div>
   </div>`;
 }
 
@@ -1100,7 +1101,7 @@ function cartaoEscalaExtra(e, editavel, podeExcluir, escalaReal) {
 let eePintando = false;
 document.addEventListener('mouseup', () => (eePintando = false));
 
-// Barra "Pincel" + trava de exclusão da Escala Extraordinária — mesmo princípio e mesmas classes/cores
+// Barra "Pincel" + trava de edição da Escala Extraordinária — mesmo princípio e mesmas classes/cores
 // (quadrado q-trabalho/q-folga/q-ferias/q-limpar) da legenda da Escala normal (renderLegenda).
 function legendaExtra() {
   const quadrado = (v, cls, nome) =>
@@ -1114,11 +1115,15 @@ function legendaExtra() {
     quadrado('', 'q-limpar', 'Limpar');
   return `<div class="legend ee-legend">
     <button type="button" class="${state.eeEditando ? 'primary' : ''}" data-ee-lock>${
-      state.eeEditando ? '✓ Concluir edição' : '✎ Habilitar exclusão'
+      state.eeEditando ? '✓ Concluir edição' : '✎ Habilitar edição'
     }</button>
-    <span class="legend-sep"></span>
+    ${
+      state.eeEditando
+        ? `<span class="legend-sep"></span>
     <span class="label">Pincel:</span>${chips}
-    ${state.eePincel !== null ? '<span class="label" style="margin-left:8px">Pincel ativo — Esc para sair</span>' : ''}
+    ${state.eePincel !== null ? '<span class="label" style="margin-left:8px">Pincel ativo — Esc para sair</span>' : ''}`
+        : '<span class="label muted" style="margin-left:8px">Tela travada — clique em "Habilitar edição" pra pintar, arrastar ou excluir.</span>'
+    }
   </div>`;
 }
 
@@ -1207,7 +1212,7 @@ function renderGradeExtra(wrap) {
     ? `<div class="empty">Nenhuma escala extraordinária neste mês.${
         admin ? ' <button class="ghost" data-ee-criar>+ Criar escala extraordinária</button>' : ' Peça a um admin pra criar uma.'
       }</div>`
-    : lista.map((e) => cartaoEscalaExtra(e, admin, podeExcluir, escalaReal)).join('');
+    : lista.map((e) => cartaoEscalaExtra(e, podeExcluir, podeExcluir, escalaReal)).join('');
   // innerHTML troca os nós do zero a cada clique (pincel) — sem isso, o scroll horizontal de cada cartão
   // voltaria pro início a cada pintada, dando a impressão de que a grade "anda sozinha".
   const scrolls = new Map(
@@ -1222,6 +1227,7 @@ function renderGradeExtra(wrap) {
   wrap.onclick = (e) => {
     if (e.target.closest('[data-ee-lock]')) {
       state.eeEditando = !state.eeEditando;
+      if (!state.eeEditando) state.eePincel = null;
       return renderGradeExtra(wrap);
     }
     const pincelBtn = e.target.closest('[data-ee-pincel]');
@@ -1371,7 +1377,7 @@ function renderGradeExtra(wrap) {
   if (!wrap.dataset.eeArrastoLigado) {
     wrap.dataset.eeArrastoLigado = '1';
     wrap.addEventListener('mousedown', (e) => {
-      if (!state.usuario?.admin || state.eePincel === null || e.button !== 0) return;
+      if (!state.usuario?.admin || !state.eeEditando || state.eePincel === null || e.button !== 0) return;
       const td = e.target.closest('[data-ee-cel]');
       if (!td) return;
       e.preventDefault();
