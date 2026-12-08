@@ -1022,12 +1022,13 @@ function cartaoEscalaExtra(e, editavel, podeExcluir, escalaReal) {
       .map((d) => {
         const banco = escalaReal?.get(`${id}|${d}`)?.tipo === 'FOLGA_BANCO';
         const x = cel.get(`${id}|${d}`);
-        const turno = x?.tipo !== 'FERIAS' && x ? porId(state.turnos, x.turno_id) : null;
+        const turno = x?.tipo === 'TURNO' ? porId(state.turnos, x.turno_id) : null;
         const ferias = x?.tipo === 'FERIAS';
+        const sobreaviso = x?.tipo === 'SOBREAVISO';
         const we = [0, 6].includes(diaSemana(d)) ? 'we' : '';
-        // Banco de horas tem prioridade visual (a pessoa já tem folga agendada); senão turno/férias/folga, igual à Escala normal.
-        const corCel = banco ? 'ee-banco' : turno ? 'ee-trab' : ferias ? 'ee-ferias' : 'ee-folga';
-        const conteudo = banco ? 'Banco' : ferias ? 'Férias' : '';
+        // Banco de horas tem prioridade visual (a pessoa já tem folga agendada); senão turno/férias/sobreaviso/folga, igual à Escala normal.
+        const corCel = banco ? 'ee-banco' : turno ? 'ee-trab' : ferias ? 'ee-ferias' : sobreaviso ? 'ee-sobreaviso' : 'ee-folga';
+        const conteudo = banco ? 'Banco' : ferias ? 'Férias' : sobreaviso ? 'Sobreaviso' : '';
         return editavel
           ? `<td class="${we} ${corCel} ee-cel" data-ee-cel="${e.id}:${id}:${d}">${conteudo}</td>`
           : `<td class="${we} ${corCel}">${conteudo}</td>`;
@@ -1137,8 +1138,9 @@ function legendaExtra() {
 
 // Aplica o pincel ativo numa célula da Escala Extraordinária — clique direto ou arraste do pincel,
 // igual à Escala normal: atualiza a tela na hora e manda pro servidor em segundo plano.
-// Trabalho resolve o turno do próprio grupo (turnoGrupoId); Férias grava tipo FERIAS (sem turno);
-// Folga/Limpar apagam a célula (vazio/folga — aqui não existe padrão semanal pra "limpar" voltar).
+// Trabalho resolve o turno do próprio grupo (turnoGrupoId); Férias e Sobreaviso gravam tipo FERIAS/
+// SOBREAVISO (sem turno); Folga/Limpar apagam a célula (vazio/folga — aqui não existe padrão semanal
+// pra "limpar" voltar). Sobreaviso vale em qualquer linha (turno ou sobreaviso dedicado).
 async function aplicarCelulaExtra(eeId, colaboradorId, data, pincel, turnoGrupoId) {
   const ee = (state.escalasExtraDoMes || []).find((x) => x.id === eeId);
   if (!ee) return;
@@ -1149,13 +1151,16 @@ async function aplicarCelulaExtra(eeId, colaboradorId, data, pincel, turnoGrupoI
     if (!turnoId) return;
   } else if (pincel === 'FERIAS') {
     tipo = 'FERIAS';
+  } else if (pincel === 'SOBREAVISO') {
+    tipo = 'SOBREAVISO';
   }
   const i = ee.celulas.findIndex((c) => c.colaborador_id === colaboradorId && c.data === data);
   const atual = i >= 0 ? ee.celulas[i] : null;
-  const igual = tipo === 'FERIAS' ? atual?.tipo === 'FERIAS' : turnoId ? atual?.turno_id === turnoId && atual?.tipo === 'TURNO' : !atual;
+  const igual =
+    tipo === 'FERIAS' || tipo === 'SOBREAVISO' ? atual?.tipo === tipo : turnoId ? atual?.turno_id === turnoId && atual?.tipo === 'TURNO' : !atual;
   if (igual) return;
   if (i >= 0) ee.celulas.splice(i, 1);
-  if (turnoId || tipo === 'FERIAS') ee.celulas.push({ colaborador_id: colaboradorId, data, turno_id: turnoId, tipo });
+  if (turnoId || tipo === 'FERIAS' || tipo === 'SOBREAVISO') ee.celulas.push({ colaborador_id: colaboradorId, data, turno_id: turnoId, tipo });
   renderGradeExtra($('#grid'));
   try {
     await api('PUT', `/escalas-extraordinarias/${eeId}/celula`, { colaborador_id: colaboradorId, data, turno_id: turnoId, tipo });
@@ -1396,8 +1401,15 @@ function renderGradeExtra(wrap) {
     wrap.dataset.eeArrastoLigado = '1';
     wrap.addEventListener('mousedown', (e) => {
       if (!podeEditarEscala() || state.eePincel === null || e.button !== 0) return;
-      // Pincel amarelo (Sobreaviso) só vale nas células de sobreaviso; os outros, só nas de turno — sem
-      // isso, arrastar o amarelo por cima da grade de turno caía no "senão" (Folga/Limpar) e apagava a célula.
+      const td = e.target.closest('[data-ee-cel]');
+      if (td) {
+        e.preventDefault();
+        eePintando = true;
+        pintarExtra(td);
+        return;
+      }
+      // Pincel amarelo (Sobreaviso) também pinta direto na linha dedicada de sobreaviso (horas), que usa
+      // outro modelo (horasPontuais, não tipo de célula) — mesmo pincel, mecânica própria.
       if (state.eePincel === 'SOBREAVISO') {
         const saTd = e.target.closest('[data-ee-sa-cel]');
         if (saTd) {
@@ -1405,24 +1417,16 @@ function renderGradeExtra(wrap) {
           eePintando = true;
           pintarSaExtra(saTd);
         }
-        return;
-      }
-      const td = e.target.closest('[data-ee-cel]');
-      if (td) {
-        e.preventDefault();
-        eePintando = true;
-        pintarExtra(td);
       }
     });
     wrap.addEventListener('mouseover', (e) => {
       if (!eePintando) return;
+      const td = e.target.closest('[data-ee-cel]');
+      if (td) return pintarExtra(td);
       if (state.eePincel === 'SOBREAVISO') {
         const saTd = e.target.closest('[data-ee-sa-cel]');
         if (saTd) pintarSaExtra(saTd);
-        return;
       }
-      const td = e.target.closest('[data-ee-cel]');
-      if (td) pintarExtra(td);
     });
     // Arrastar pela alça ⠿ reordena dentro do mesmo grupo de turno — mesma mecânica de
     // ligarEventosGrade (Escala normal), só que grava a ordem num grupo da Extraordinária.
