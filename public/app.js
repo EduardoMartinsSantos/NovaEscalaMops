@@ -1108,13 +1108,14 @@ function cartaoEscalaExtra(e, editavel, podeExcluir, escalaReal) {
   </div>`;
 }
 
-// Pincel da Escala Extraordinária: mesmos 4 pincéis da Escala normal (Trabalho/Folga/Férias/Limpar).
+// Pincel da Escala Extraordinária: mesmos 4 pincéis da Escala normal (Trabalho/Folga/Férias/Limpar), mais
+// um pincel amarelo "Sobreaviso" só daqui (pinta/arrasta nas linhas de sobreaviso da própria Extraordinária).
 // Trabalho sempre usa o turno do próprio grupo da linha — não dá mais pra pintar um turno diferente.
 let eePintando = false;
 document.addEventListener('mouseup', () => (eePintando = false));
 
 // Barra "Pincel" + trava de edição da Escala Extraordinária — mesmo princípio e mesmas classes/cores
-// (quadrado q-trabalho/q-folga/q-ferias/q-limpar) da legenda da Escala normal (renderLegenda).
+// (quadrado q-trabalho/q-folga/q-ferias/q-limpar/q-sobreaviso) da legenda da Escala normal (renderLegenda).
 function legendaExtra() {
   const quadrado = (v, cls, nome) =>
     `<button type="button" data-ee-pincel="${esc(v)}" class="pincel-cor ${
@@ -1124,7 +1125,8 @@ function legendaExtra() {
     quadrado('TRABALHO', 'q-trabalho', 'Trabalho') +
     quadrado('FOLGA', 'q-folga', 'Folga') +
     quadrado('FERIAS', 'q-ferias', 'Férias') +
-    quadrado('', 'q-limpar', 'Limpar');
+    quadrado('', 'q-limpar', 'Limpar') +
+    quadrado('SOBREAVISO', 'q-sobreaviso', 'Sobreaviso');
   return `<div class="legend ee-legend">
     <button type="button" class="${state.eeEditando ? 'primary' : ''}" data-ee-lock>${
       state.eeEditando ? '✓ Concluir edição' : '✎ Habilitar edição'
@@ -1176,6 +1178,13 @@ function pintarExtra(td) {
   aplicarCelulaExtra(Number(eeId), Number(colabId), data, state.eePincel, Number(grupo));
 }
 
+// Pincel amarelo "Sobreaviso": arrasta ligando o sobreaviso (horasPontuais()) nas células sob o mouse,
+// igual aos outros pincéis da Extraordinária. O clique direto (sem pincel) continua alternando on/off.
+function pintarSaExtra(td) {
+  const [eeId, colabId, data] = td.dataset.eeSaCel.split(':');
+  aplicarCelulaSobreavisoExtra(Number(eeId), Number(colabId), data, horasPontuais());
+}
+
 // Lança/remove horas de sobreaviso num dia — clique liga (horasPontuais(), já usado pelo sobreaviso
 // normal) ou desliga, sem popup. Mesma atualização otimista das células de turno.
 async function aplicarCelulaSobreavisoExtra(eeId, colaboradorId, data, horas) {
@@ -1183,6 +1192,8 @@ async function aplicarCelulaSobreavisoExtra(eeId, colaboradorId, data, horas) {
   if (!ee) return;
   const celulas = ee.sobreaviso.celulas;
   const i = celulas.findIndex((c) => c.colaborador_id === colaboradorId && c.data === data);
+  const atual = i >= 0 ? celulas[i] : null;
+  if ((atual?.horas ?? null) === (horas ?? null)) return;
   if (i >= 0) celulas.splice(i, 1);
   if (horas) celulas.push({ colaborador_id: colaboradorId, data, horas });
   renderGradeExtra($('#grid'));
@@ -1381,6 +1392,7 @@ function renderGradeExtra(wrap) {
     }
     const saTd = e.target.closest('[data-ee-sa-cel]');
     if (saTd) {
+      if (state.eePincel !== null) return; // pincel amarelo já aplicado no mousedown
       const [eeId, colabId, data] = saTd.dataset.eeSaCel.split(':');
       aplicarCelulaSobreavisoExtra(Number(eeId), Number(colabId), data, saTd.textContent.trim() ? null : horasPontuais());
     }
@@ -1391,15 +1403,29 @@ function renderGradeExtra(wrap) {
     wrap.addEventListener('mousedown', (e) => {
       if (!state.usuario?.admin || !state.eeEditando || state.eePincel === null || e.button !== 0) return;
       const td = e.target.closest('[data-ee-cel]');
-      if (!td) return;
-      e.preventDefault();
-      eePintando = true;
-      pintarExtra(td);
+      if (td) {
+        e.preventDefault();
+        eePintando = true;
+        pintarExtra(td);
+        return;
+      }
+      if (state.eePincel === 'SOBREAVISO') {
+        const saTd = e.target.closest('[data-ee-sa-cel]');
+        if (saTd) {
+          e.preventDefault();
+          eePintando = true;
+          pintarSaExtra(saTd);
+        }
+      }
     });
     wrap.addEventListener('mouseover', (e) => {
       if (!eePintando) return;
       const td = e.target.closest('[data-ee-cel]');
-      if (td) pintarExtra(td);
+      if (td) return pintarExtra(td);
+      if (state.eePincel === 'SOBREAVISO') {
+        const saTd = e.target.closest('[data-ee-sa-cel]');
+        if (saTd) pintarSaExtra(saTd);
+      }
     });
     // Arrastar pela alça ⠿ reordena dentro do mesmo grupo de turno — mesma mecânica de
     // ligarEventosGrade (Escala normal), só que grava a ordem num grupo da Extraordinária.

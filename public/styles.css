@@ -608,6 +608,7 @@ table.grid tfoot .alerta-fds { margin-left: 2px; font-weight: 800; letter-spacin
 .quadrado.q-folga { --q: #d9534f; }
 .quadrado.q-ferias { --q: #4a8fd6; }
 .quadrado.q-limpar { --q: #9ca3af; }
+.quadrado.q-sobreaviso { --q: #e0b400; }
 
 /* Colunas escondidas pela engrenagem da escala */
 .grid-wrap.oc-torre .pl > [data-k="torre"],
