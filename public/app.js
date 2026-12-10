@@ -1260,7 +1260,12 @@ function renderGradeExtra(wrap) {
   });
   if (!admin) return;
   const recarregar = () => carregarEscalaExtraDoMes().then(() => renderGradeExtra(wrap));
+  // #grid é o mesmo elemento reaproveitado entre as abas (Turno/Fim de semana/Extraordinária) — sem essa
+  // trava, o onclick ficava "grudado" no wrap depois de visitar a Extraordinária uma vez e continuava
+  // disparando (ex.: nos filtros ▾ da escala normal), trocando a grade visível pela da Extraordinária
+  // mesmo com outra aba ativa.
   wrap.onclick = (e) => {
+    if (state.agrupar !== 'extra') return;
     const pincelBtn = e.target.closest('[data-ee-pincel]');
     if (pincelBtn) {
       const v = pincelBtn.dataset.eePincel;
@@ -2287,6 +2292,9 @@ function ligarEventosGrade() {
   });
 
   wrap.addEventListener('click', (e) => {
+    // #grid é reaproveitado pela aba Extraordinária (renderGradeExtra manda nela via wrap.onclick) — sem
+    // essa trava, clicar num filtro ▾ da grade da Extraordinária também disparava a lógica da escala normal.
+    if (state.agrupar === 'extra') return;
     const bf = e.target.closest('[data-filtro]');
     if (bf) {
       const chave = bf.dataset.filtro;
