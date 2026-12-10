@@ -223,6 +223,7 @@ table.extra-grade td.ee-folga { background: #e6a5a5; }
 table.extra-grade td.ee-trab { background: #c6efce; }
 table.extra-grade td.ee-ferias { background: #bdd7ee; color: #1f3b64; }
 table.extra-grade td.ee-sobreaviso { background: #f5dd8a; color: #5c4600; }
+table.extra-grade td.ee-feriado { background: #f3b480; color: #5c2e00; }
 /* Folga de banco de horas refletida da Escala normal: só informativo, não editável aqui. */
 table.extra-grade td.ee-banco { background: var(--roxo-banco); color: #4c1d95; }
 @media (prefers-color-scheme: dark) {
@@ -230,6 +231,7 @@ table.extra-grade td.ee-banco { background: var(--roxo-banco); color: #4c1d95; }
   table.extra-grade td.ee-trab { background: #1f4d2b; }
   table.extra-grade td.ee-ferias { background: #1e3a5f; color: #cfe3fa; }
   table.extra-grade td.ee-sobreaviso { background: #6b5611; color: #f5dd8a; }
+  table.extra-grade td.ee-feriado { background: #6b3b11; color: #f3b480; }
   table.extra-grade td.ee-banco { background: var(--roxo-banco); color: #d9c8f5; }
 }
 /* Período coberto por uma Escala Extraordinária, marcado na Escala normal. */
@@ -611,6 +613,7 @@ table.grid tfoot .alerta-fds { margin-left: 2px; font-weight: 800; letter-spacin
 .quadrado.q-ferias { --q: #4a8fd6; }
 .quadrado.q-limpar { --q: #9ca3af; }
 .quadrado.q-sobreaviso { --q: #e0b400; }
+.quadrado.q-feriado { --q: #e07a2f; }
 
 /* Colunas escondidas pela engrenagem da escala */
 .grid-wrap.oc-torre .pl > [data-k="torre"],

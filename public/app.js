@@ -1026,10 +1026,11 @@ function cartaoEscalaExtra(e, editavel, podeExcluir, escalaReal) {
         const turno = x?.tipo === 'TURNO' ? porId(state.turnos, x.turno_id) : null;
         const ferias = x?.tipo === 'FERIAS';
         const sobreaviso = x?.tipo === 'SOBREAVISO';
+        const feriado = x?.tipo === 'FERIADO';
         const we = [0, 6].includes(diaSemana(d)) ? 'we' : '';
-        // Banco de horas tem prioridade visual (a pessoa já tem folga agendada); senão turno/férias/sobreaviso/folga, igual à Escala normal.
-        const corCel = banco ? 'ee-banco' : turno ? 'ee-trab' : ferias ? 'ee-ferias' : sobreaviso ? 'ee-sobreaviso' : 'ee-folga';
-        const conteudo = banco ? 'Banco' : ferias ? 'Férias' : sobreaviso ? 'Sobreaviso' : '';
+        // Banco de horas tem prioridade visual (a pessoa já tem folga agendada); senão turno/férias/sobreaviso/feriado/folga, igual à Escala normal.
+        const corCel = banco ? 'ee-banco' : turno ? 'ee-trab' : ferias ? 'ee-ferias' : sobreaviso ? 'ee-sobreaviso' : feriado ? 'ee-feriado' : 'ee-folga';
+        const conteudo = banco ? 'Banco' : ferias ? 'Férias' : sobreaviso ? 'Sobreaviso' : feriado ? 'Feriado' : '';
         return editavel
           ? `<td class="${we} ${corCel} ee-cel" data-ee-cel="${e.id}:${id}:${d}">${conteudo}</td>`
           : `<td class="${we} ${corCel}">${conteudo}</td>`;
@@ -1129,7 +1130,8 @@ function legendaExtra() {
     quadrado('FOLGA', 'q-folga', 'Folga') +
     quadrado('FERIAS', 'q-ferias', 'Férias') +
     quadrado('', 'q-limpar', 'Limpar') +
-    quadrado('SOBREAVISO', 'q-sobreaviso', 'Sobreaviso');
+    quadrado('SOBREAVISO', 'q-sobreaviso', 'Sobreaviso') +
+    quadrado('FERIADO', 'q-feriado', 'Feriado');
   return `<div class="legend ee-legend">
     <span class="label">Pincel:</span>${chips}
     ${state.eePincel !== null ? '<span class="label" style="margin-left:8px">Pincel ativo — Esc para sair</span>' : ''}
@@ -1153,14 +1155,21 @@ async function aplicarCelulaExtra(eeId, colaboradorId, data, pincel, turnoGrupoI
     tipo = 'FERIAS';
   } else if (pincel === 'SOBREAVISO') {
     tipo = 'SOBREAVISO';
+  } else if (pincel === 'FERIADO') {
+    tipo = 'FERIADO';
   }
   const i = ee.celulas.findIndex((c) => c.colaborador_id === colaboradorId && c.data === data);
   const atual = i >= 0 ? ee.celulas[i] : null;
   const igual =
-    tipo === 'FERIAS' || tipo === 'SOBREAVISO' ? atual?.tipo === tipo : turnoId ? atual?.turno_id === turnoId && atual?.tipo === 'TURNO' : !atual;
+    tipo === 'FERIAS' || tipo === 'SOBREAVISO' || tipo === 'FERIADO'
+      ? atual?.tipo === tipo
+      : turnoId
+        ? atual?.turno_id === turnoId && atual?.tipo === 'TURNO'
+        : !atual;
   if (igual) return;
   if (i >= 0) ee.celulas.splice(i, 1);
-  if (turnoId || tipo === 'FERIAS' || tipo === 'SOBREAVISO') ee.celulas.push({ colaborador_id: colaboradorId, data, turno_id: turnoId, tipo });
+  if (turnoId || tipo === 'FERIAS' || tipo === 'SOBREAVISO' || tipo === 'FERIADO')
+    ee.celulas.push({ colaborador_id: colaboradorId, data, turno_id: turnoId, tipo });
   renderGradeExtra($('#grid'));
   try {
     await api('PUT', `/escalas-extraordinarias/${eeId}/celula`, { colaborador_id: colaboradorId, data, turno_id: turnoId, tipo });
