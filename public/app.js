@@ -1004,19 +1004,20 @@ function diasExtra(e) {
 // botão "+ Adicionar colaborador" e clique em qualquer célula escolhem turno/pessoa na hora (ou pelo pincel).
 // "editavel" e "podeExcluir" chegam iguais (podeEditarEscala()): mesma trava "Editar"/"Salvar" do topo da
 // tela (única pra tela toda); com a escala travada, a Extraordinária é só consulta.
-// Torre do colaborador passa pelo filtro "Torre" (estilo Excel, igual à Escala normal) — sem filtro
-// ativo, todo mundo passa.
+// Busca por nome + filtros por coluna (Torre/Turno/Mesa/Contrato, estilo Excel) — mesmo padrão de
+// passaFiltroEscala, só que com o filtro próprio da Extraordinária (state.filtrosEscalaExtra).
 function passaFiltroExtra(c) {
-  const sel = state.filtrosEscalaExtra.torre;
-  return !sel || sel.has(codigoDe(state.torres, c?.torre_id));
+  const busca = state.filtro.busca.trim().toLowerCase();
+  return (!busca || (c?.nome || '').toLowerCase().includes(busca)) && passaFiltros(c || {}, COLUNAS_ESCALA, state.filtrosEscalaExtra);
 }
 
 function cartaoEscalaExtra(e, editavel, podeExcluir, escalaReal) {
   const dias = diasExtra(e);
   const cel = new Map(e.celulas.map((c) => [`${c.colaborador_id}|${c.data}`, c]));
-  const colTorre = (c) => `<td class="torre-col">${tagTorre(porId(state.torres, c?.torre_id))}</td>`;
-  const colTurno = (c) => `<td class="torre-col">${tagTurno(porId(state.turnos, c?.turno_id))}</td>`;
-  const colContrato = (c) => `<td class="torre-col">${tagContrato(porId(state.contratos, c?.contrato_id))}</td>`;
+  const colTorre = (c) => `<td class="torre-col">${esc(codigoDe(state.torres, c?.torre_id))}</td>`;
+  const colTurno = (c) => `<td class="torre-col">${esc(codigoDe(state.turnos, c?.turno_id))}</td>`;
+  const colMesa = (c) => `<td class="torre-col">${esc(nomesMesas(c || {}).join(', '))}</td>`;
+  const colContrato = (c) => `<td class="torre-col">${esc(codigoDe(state.contratos, c?.contrato_id))}</td>`;
   const celulasDe = (id) =>
     dias
       .map((d) => {
@@ -1043,7 +1044,7 @@ function cartaoEscalaExtra(e, editavel, podeExcluir, escalaReal) {
             ? ` <button type="button" class="ghost" data-ee-add-colab="${e.id}:${g.id}">+ Adicionar colaborador</button>
                 ${podeExcluir ? `<button type="button" class="ghost danger icon" data-ee-del-turno="${e.id}:${g.id}" title="Remover turno">✕</button>` : ''}`
             : '';
-          const cabecalho = `<tr class="group"><td class="name">${tagTurno(turno)} <span class="muted">(${membros.length})</span>${acoesGrupo}</td><td class="torre-col"></td><td class="torre-col"></td><td class="torre-col"></td><td colspan="${dias.length}"></td></tr>`;
+          const cabecalho = `<tr class="group"><td class="name">${tagTurno(turno)} <span class="muted">(${membros.length})</span>${acoesGrupo}</td><td class="torre-col"></td><td class="torre-col"></td><td class="torre-col"></td><td class="torre-col"></td><td colspan="${dias.length}"></td></tr>`;
           const linhas = membros.length
             ? membros
                 .map((id) => {
@@ -1052,14 +1053,14 @@ function cartaoEscalaExtra(e, editavel, podeExcluir, escalaReal) {
                   const remover = podeExcluir
                     ? ` <button type="button" class="chip-remover" data-ee-del-colab="${e.id}:${g.id}:${id}" title="Remover">✕</button>`
                     : '';
-                  return `<tr data-colab="${id}" data-ee-grupo="${e.id}:${g.id}"><td class="name">${alca}${esc(c?.nome || '—')}${remover}</td>${colTorre(c)}${colTurno(c)}${colContrato(c)}${celulasDe(id)}</tr>`;
+                  return `<tr data-colab="${id}" data-ee-grupo="${e.id}:${g.id}"><td class="name">${alca}${esc(c?.nome || '—')}${remover}</td>${colTorre(c)}${colTurno(c)}${colMesa(c)}${colContrato(c)}${celulasDe(id)}</tr>`;
                 })
                 .join('')
-            : `<tr><td class="name muted">Ninguém ainda</td><td class="torre-col"></td><td class="torre-col"></td><td class="torre-col"></td><td colspan="${dias.length}"></td></tr>`;
+            : `<tr><td class="name muted">Ninguém ainda</td><td class="torre-col"></td><td class="torre-col"></td><td class="torre-col"></td><td class="torre-col"></td><td colspan="${dias.length}"></td></tr>`;
           return cabecalho + linhas;
         })
         .join('')
-    : `<tr><td class="name muted">Nenhum turno adicionado ainda.</td><td class="torre-col"></td><td class="torre-col"></td><td class="torre-col"></td><td colspan="${dias.length}"></td></tr>`;
+    : `<tr><td class="name muted">Nenhum turno adicionado ainda.</td><td class="torre-col"></td><td class="torre-col"></td><td class="torre-col"></td><td class="torre-col"></td><td colspan="${dias.length}"></td></tr>`;
 
   // Sobreaviso: seção própria, independente dos turnos — mesmo conceito da Escala normal (linha por
   // colaborador, horas lançadas por dia), sem regra de torre/mês (tudo manual, igual ao resto da Extraordinária).
@@ -1079,7 +1080,7 @@ function cartaoEscalaExtra(e, editavel, podeExcluir, escalaReal) {
   const acoesSa = editavel ? ` <button type="button" class="ghost" data-ee-add-sa="${e.id}">+ Adicionar</button>` : '';
   const sobreaviso =
     editavel || saIds.length
-      ? `<tr class="group sa-group"><td class="name">Sobreaviso <span class="muted">(${saIds.length})</span>${acoesSa}</td><td class="torre-col"></td><td class="torre-col"></td><td class="torre-col"></td><td colspan="${dias.length}"></td></tr>` +
+      ? `<tr class="group sa-group"><td class="name">Sobreaviso <span class="muted">(${saIds.length})</span>${acoesSa}</td><td class="torre-col"></td><td class="torre-col"></td><td class="torre-col"></td><td class="torre-col"></td><td colspan="${dias.length}"></td></tr>` +
         (saIds.length
           ? saIds
               .map((id) => {
@@ -1087,11 +1088,11 @@ function cartaoEscalaExtra(e, editavel, podeExcluir, escalaReal) {
                 const remover = podeExcluir
                   ? ` <button type="button" class="chip-remover" data-ee-del-sa="${e.id}:${id}" title="Remover">✕</button>`
                   : '';
-                return `<tr><td class="name">${esc(c?.nome || '—')}${remover}</td>${colTorre(c)}${colTurno(c)}${colContrato(c)}${saCelulasDe(id)}</tr>`;
+                return `<tr><td class="name">${esc(c?.nome || '—')}${remover}</td>${colTorre(c)}${colTurno(c)}${colMesa(c)}${colContrato(c)}${saCelulasDe(id)}</tr>`;
               })
               .join('')
           : editavel
-            ? `<tr><td class="name muted">Ninguém de sobreaviso ainda</td><td class="torre-col"></td><td class="torre-col"></td><td class="torre-col"></td><td colspan="${dias.length}"></td></tr>`
+            ? `<tr><td class="name muted">Ninguém de sobreaviso ainda</td><td class="torre-col"></td><td class="torre-col"></td><td class="torre-col"></td><td class="torre-col"></td><td colspan="${dias.length}"></td></tr>`
             : '')
       : '';
 
@@ -1103,10 +1104,9 @@ function cartaoEscalaExtra(e, editavel, podeExcluir, escalaReal) {
       <strong>${esc(e.nome || 'Escala extraordinária')}</strong><span class="muted">${esc(periodoExtraFmt(e))}</span>
       ${editavel ? `<button class="ghost" data-ee-add-turno="${e.id}">+ Adicionar turno</button>` : ''}
     </div>
-    <div class="extra-grade-wrap" data-ee-wrap="${e.id}"><table class="grid extra-grade"><thead><tr><th class="name">Nome</th><th class="th-filtro">Torre ${botaoFiltro(
-      'torre',
-      state.filtrosEscalaExtra
-    )}</th><th>Turno</th><th>Contrato</th>${cabDias}</tr></thead><tbody>${grupos}${sobreaviso}</tbody></table></div>
+    <div class="extra-grade-wrap" data-ee-wrap="${e.id}"><table class="grid extra-grade"><thead><tr><th class="name">Nome</th>${['torre', 'turno', 'mesa', 'contrato']
+      .map((chave) => `<th class="th-filtro">${COLUNAS_ESCALA[chave].rotulo} ${botaoFiltro(chave, state.filtrosEscalaExtra)}</th>`)
+      .join('')}${cabDias}</tr></thead><tbody>${grupos}${sobreaviso}</tbody></table></div>
   </div>`;
 }
 
@@ -1261,13 +1261,14 @@ function renderGradeExtra(wrap) {
     const filtroBtn = e.target.closest('[data-filtro]');
     if (filtroBtn) {
       const chave = filtroBtn.dataset.filtro;
+      const col = COLUNAS_ESCALA[chave];
       const assignados = state.escalasExtraDoMes.flatMap((x) => [
         ...x.turnos.flatMap((g) => g.colaborador_ids),
         ...(x.sobreaviso?.colaborador_ids || []),
       ]);
-      const base = assignados.map((id) => codigoDe(state.torres, porId(state.colaboradores, id)?.torre_id));
+      const base = assignados.map((id) => col.valor(porId(state.colaboradores, id) || {}));
       return abrirFiltro(filtroBtn, {
-        titulo: 'Torre',
+        titulo: col.rotulo,
         valores: base,
         selecionados: state.filtrosEscalaExtra[chave],
         aoAplicar(sel) {
