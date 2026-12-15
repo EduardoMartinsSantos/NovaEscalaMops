@@ -458,7 +458,7 @@ async function trocarMes(mes) {
 
 async function carregarEscala() {
   $('#btn-exportar').href = `/api/escala/exportar?mes=${state.mes}`;
-  $('#btn-excel').onclick = exportarExcel;
+  $('#btn-excel').onclick = () => (state.agrupar === 'extra' ? exportarExcelExtra() : exportarExcel());
   const btnFolgas = $('#btn-folgas-planejadas');
   if (btnFolgas) btnFolgas.onclick = exportarFolgasPlanejadas;
   try {
@@ -513,6 +513,8 @@ const XL = {
   folgaBanco: { bg: '#DDD3F7', color: '#4C1D95' }, // folga financiada pelo banco de horas (roxa)
   ferias: { bg: '#BDD7EE', color: '#1F3B64', bold: true },
   atestado: { bg: '#FFE699', color: '#7A5B00', bold: true },
+  sobreavisoExtra: { bg: '#F5DD8A', color: '#5C4600' }, // mesma cor de .ee-sobreaviso (grade da Extraordinária)
+  feriadoExtra: { bg: '#F3B480', color: '#5C2E00' }, // mesma cor de .ee-feriado
   fimDeSemana: { bg: '#F3F4F8' },
   semSobreaviso: { bg: '#F4C7C7' },
   ausente: { bg: '#E5E7EB' },
@@ -653,6 +655,108 @@ function exportarExcel() {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `escala-${state.mes}.xlsx`;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  toast('Excel gerado.');
+}
+
+// ----- Exportar Excel: Escala Extraordinária (todas as escalas do mês aberto, uma abaixo da outra, mesma
+// visualização da aba Extraordinária: grupos de turno, sobreaviso, cores e filtro atual) -----
+function exportarExcelExtra() {
+  const lista = state.escalasExtraDoMes || [];
+  if (!lista.length) {
+    toast('Nenhuma escala extraordinária neste mês.', true);
+    return;
+  }
+  const INFO = 5; // Nome, Torre, Turno, Mesa, Contrato
+  const escalaReal = new Map((state.escala?.celulas || []).map((c) => [`${c.colaborador_id}|${c.data}`, c]));
+  const linhas = [];
+  const mesclar = [];
+  let maxDias = 0;
+
+  const tituloBloco = (texto) => {
+    if (linhas.length) linhas.push({ altura: 12, celulas: [] });
+    linhas.push({ altura: 22, celulas: [{ v: texto, e: { bold: true, size: 13, align: 'left' } }] });
+  };
+  const infoColaborador = (c) => {
+    const torre = porId(state.torres, c?.torre_id);
+    const turno = porId(state.turnos, c?.turno_id);
+    const contrato = porId(state.contratos, c?.contrato_id);
+    return [
+      { v: (c?.nome || '—').toUpperCase(), e: { bold: true, align: 'left' } },
+      { v: torre?.codigo || '' },
+      { v: turno?.codigo || '' },
+      { v: nomesMesas(c || {}).join(', ') },
+      { v: contrato?.codigo || '' },
+    ];
+  };
+
+  for (const e of lista) {
+    const dias = diasExtra(e);
+    maxDias = Math.max(maxDias, dias.length);
+    const largura = INFO + dias.length;
+    const cel = new Map(e.celulas.map((c) => [`${c.colaborador_id}|${c.data}`, c]));
+    const linhaGrupo = (titulo) => {
+      mesclar.push({ linha: linhas.length, de: 0, ate: largura - 1 });
+      linhas.push({ altura: 20, celulas: [{ v: titulo.toUpperCase(), e: { ...XL.grupo, align: 'left' } }, ...Array.from({ length: largura - 1 }, () => ({ v: '', e: XL.grupo }))] });
+    };
+    const celulaDia = (id, d) => {
+      if (escalaReal.get(`${id}|${d}`)?.tipo === 'FOLGA_BANCO') return { v: 'Banco', e: XL.folgaBanco };
+      const x = cel.get(`${id}|${d}`);
+      if (!x) return { v: '', e: XL.folga };
+      if (x.tipo === 'TURNO') return { v: porId(state.turnos, x.turno_id)?.codigo || '', e: XL.trabalho };
+      if (x.tipo === 'FERIAS') return { v: 'Férias', e: XL.ferias };
+      if (x.tipo === 'SOBREAVISO') return { v: 'Sobreaviso', e: XL.sobreavisoExtra };
+      if (x.tipo === 'FERIADO') return { v: 'Feriado', e: XL.feriadoExtra };
+      return { v: '', e: XL.folga };
+    };
+
+    tituloBloco(`${e.nome || 'Escala extraordinária'} (${periodoExtraFmt(e)})`);
+    linhas.push({
+      altura: 30,
+      celulas: [
+        ...['NOME', 'TORRE', 'TURNO', 'MESA', 'CONTRATO'].map((v, i) => ({ v, e: { ...XL.cabecalho, align: i ? 'center' : 'left' } })),
+        ...dias.map((d) => ({ v: `${SEMANA_ABREV[diaSemana(d)]}\n${d.slice(8)}/${d.slice(5, 7)}`, e: XL.cabecalho })),
+      ],
+    });
+    for (const g of e.turnos) {
+      const turno = porId(state.turnos, g.turno_id);
+      const membros = g.colaborador_ids.filter((id) => passaFiltroExtra(porId(state.colaboradores, id)));
+      linhaGrupo(`${turno?.codigo || turno?.nome || 'Turno'} (${membros.length})`);
+      for (const id of membros) {
+        linhas.push({ celulas: [...infoColaborador(porId(state.colaboradores, id)), ...dias.map((d) => celulaDia(id, d))] });
+      }
+    }
+    const saIds = (e.sobreaviso?.colaborador_ids || []).filter((id) => passaFiltroExtra(porId(state.colaboradores, id)));
+    if (saIds.length) {
+      const saCel = new Map((e.sobreaviso?.celulas || []).map((c) => [`${c.colaborador_id}|${c.data}`, c]));
+      linhaGrupo(`Sobreaviso (${saIds.length})`);
+      for (const id of saIds) {
+        linhas.push({
+          celulas: [
+            ...infoColaborador(porId(state.colaboradores, id)),
+            ...dias.map((d) => {
+              const s = saCel.get(`${id}|${d}`);
+              return s ? { v: fmtHoras(s.horas), e: { ...XL.trabalho, bold: true } } : { v: '', e: XL.folga };
+            }),
+          ],
+        });
+      }
+    }
+  }
+
+  const blob = criarXlsx({
+    aba: `Extraordinária ${state.mes}`,
+    colunas: [{ largura: 38 }, { largura: 8 }, { largura: 8 }, { largura: 14 }, { largura: 10 }, ...Array.from({ length: maxDias }, () => ({ largura: 8 }))],
+    linhas,
+    mesclar,
+    congelar: { linhas: 1, colunas: INFO },
+  });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `escala-extraordinaria-${state.mes}.xlsx`;
   document.body.append(a);
   a.click();
   a.remove();
