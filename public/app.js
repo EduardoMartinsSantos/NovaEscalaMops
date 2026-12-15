@@ -3317,8 +3317,8 @@ function linhaColaborador(c, torresSA, travado) {
     ${celulaTexto(c, 'mes_inicio', 'w-mes-inicio', 'month', travado)}
     ${celulaTexto(c, 'mes_inicio_escala', 'w-mes-inicio', 'month', travado)}
     ${celulaTexto(c, 'mes_fim', 'w-mes-inicio', 'month', travado)}
-    ${celulaSelect(c, 'torre_id', torresReais(), (t) => t.codigo, undefined, travado)}
-    ${celulaSelect(c, 'turno_id', state.turnos, (t) => `${t.codigo} · ${t.inicio}–${t.fim}`, undefined, travado)}
+    ${celulaSelect(c, 'torre_id', torresReais(), (t) => t.codigo, '—', travado)}
+    ${celulaSelect(c, 'turno_id', state.turnos, (t) => `${t.codigo} · ${t.inicio}–${t.fim}`, '—', travado)}
     ${celulaFds(c, travado)}
     ${celulaMesas(c, travado)}
     ${celulaSelect(c, 'contrato_id', state.contratos, (x) => x.codigo, '—', travado)}
@@ -4545,11 +4545,13 @@ function viewTurnos(alvo) {
     titulo: 'Turnos',
     subtitulo: 'Horários de trabalho. O padrão define como a escala é gerada automaticamente.',
     recurso: 'turnos',
-    // Agrupa pelo padrão da escala (5x2, 6x1, 12x36, livre) e, dentro dele, pelo horário de início.
-    ordenar: (a, b) => ORDEM_PADRAO.indexOf(a.padrao) - ORDEM_PADRAO.indexOf(b.padrao) || a.inicio.localeCompare(b.inicio),
+    // Ordem manual (campo "Ordem de exibição"); empate (turnos antigos, todos com ordem 99) cai no critério
+    // antigo: agrupa pelo padrão da escala (5x2, 6x1, 12x36, livre) e, dentro dele, pelo horário de início.
+    ordenar: (a, b) => (a.ordem ?? 99) - (b.ordem ?? 99) || ORDEM_PADRAO.indexOf(a.padrao) - ORDEM_PADRAO.indexOf(b.padrao) || a.inicio.localeCompare(b.inicio),
     novo: 'Novo turno',
-    colunas: ['Tag', 'Nome', 'Horário', 'Duração', 'Padrão', 'Colaboradores', 'Status'],
+    colunas: ['Ordem', 'Tag', 'Nome', 'Horário', 'Duração', 'Padrão', 'Colaboradores', 'Status'],
     linha: (t) => [
+      t.ordem,
       tagTurno(t),
       esc(t.nome),
       `${t.inicio} às ${t.fim}`,
@@ -4569,6 +4571,7 @@ function viewTurnos(alvo) {
       <label class="field"><span>Padrão de escala</span><select name="padrao">${Object.entries(PADROES)
         .map(([k, v]) => `<option value="${k}" ${(t?.padrao || '5x2') === k ? 'selected' : ''}>${v}</option>`)
         .join('')}</select></label>
+      <label class="field"><span>Ordem de exibição</span><input type="number" name="ordem" min="0" step="1" value="${esc(t?.ordem ?? state.turnos.length + 1)}"></label>
       <label class="check"><input type="checkbox" name="ativo" ${!t || t.ativo ? 'checked' : ''}> Ativo</label>`,
     form: (f) => ({
       codigo: valor(f, 'codigo'),
@@ -4577,6 +4580,7 @@ function viewTurnos(alvo) {
       fim: valor(f, 'fim'),
       cor: valor(f, 'cor'),
       padrao: valor(f, 'padrao'),
+      ordem: valor(f, 'ordem'),
       ativo: marcado(f, 'ativo'),
     }),
   }, alvo);
@@ -4673,7 +4677,7 @@ function viewSobreaviso(alvo = main) {
                 <td class="actions nowrap">${
                   t.so_sobreaviso
                     ? `<button class="ghost" data-editar-sa="${t.id}">Editar</button><button class="ghost danger" data-excluir-sa="${t.id}">Excluir</button>`
-                    : '<span class="muted" title="Sobreaviso de uma torre: edite em Torres">torre</span>'
+                    : `<span class="muted" title="Sobreaviso de uma torre: edite em Torres">torre</span> <button class="ghost danger" data-remover-sa="${t.id}" title="Remove só o sobreaviso; a torre continua em Torres">Excluir</button>`
                 }</td>
               </tr>`
             )
@@ -4689,14 +4693,27 @@ function viewSobreaviso(alvo = main) {
     const ex = e.target.closest('[data-excluir-sa]');
     if (ex) {
       const t = porId(state.torres, Number(ex.dataset.excluirSa));
-      if (habilitados(t) || state.colaboradores.some((c) => c.sobreaviso_torre_id === t.id)) {
-        return toast(`${t.codigo} tem colaboradores habilitados. Tire o sobreaviso deles ou oculte em vez de excluir.`, true);
-      }
-      if (!confirm(`Excluir o sobreaviso ${t.codigo}? Os lançamentos dele na escala também serão apagados.`)) return;
+      const n = habilitados(t);
+      if (!confirm(`Excluir o sobreaviso ${t.codigo}?${n ? ` ${n} colaborador(es) ficarão sem esse sobreaviso.` : ''} Os lançamentos dele na escala também serão apagados.`)) return;
       try {
         await api('DELETE', `/torres/${t.id}`);
         await carregarBase();
         toast(`Sobreaviso ${t.codigo} excluído.`);
+        atualizarCadastros();
+      } catch (err) {
+        toast(err.message, true);
+      }
+      return;
+    }
+    const rm = e.target.closest('[data-remover-sa]');
+    if (rm) {
+      const t = porId(state.torres, Number(rm.dataset.removerSa));
+      const n = habilitados(t);
+      if (!confirm(`Remover o sobreaviso de ${t.codigo}?${n ? ` ${n} colaborador(es) ficarão sem esse sobreaviso.` : ''} A torre continua existindo (edite em Torres). Pra reativar, marque "Possui sobreaviso" lá.`)) return;
+      try {
+        await api('PUT', `/torres/${t.id}`, { ...t, permite_sobreaviso: false });
+        await carregarBase();
+        toast(`Sobreaviso de ${t.codigo} removido.`);
         atualizarCadastros();
       } catch (err) {
         toast(err.message, true);
