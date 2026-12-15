@@ -1771,10 +1771,11 @@ function renderGrade() {
   // Cada colaborador habilitado tem uma linha, com as horas de cada dia e o total do mês.
   const secoes = secoesSobreaviso();
   if (secoes.length) {
-    const cabSA = `<div class="pl"><span>Nome ${bf('nome')} ${botaoDetalhes}</span>`
-      + `<span data-k="torre">Torre ${bf('torre')}</span><span data-k="turno">Turno ${bf('turno')}</span><span data-k="mesa">Mesa ${bf('mesa')}</span>`
-      + `<span data-k="contrato">Contrato ${bf('contrato')}</span><span data-k="horario">Horário</span><span data-k="horario_fds">Horário FDS</span>`
-      + `<span data-k="escala">Horas</span><span data-k="equipe">Equipe ${bf('equipe')}</span></div>`;
+    const bfSA = (chave) => botaoFiltro(chave, state.filtrosEscala);
+    const cabSA = `<div class="pl"><span>Nome ${bfSA('nome')} ${botaoDetalhes}</span>`
+      + `<span data-k="torre">Torre ${bfSA('torre')}</span><span data-k="turno">Turno ${bfSA('turno')}</span><span data-k="mesa">Mesa ${bfSA('mesa')}</span>`
+      + `<span data-k="contrato">Contrato ${bfSA('contrato')}</span><span data-k="horario">Horário</span><span data-k="horario_fds">Horário FDS</span>`
+      + `<span data-k="escala">Horas</span><span data-k="equipe">Equipe ${bfSA('equipe')}</span></div>`;
     html += `<div class="tabela-titulo">Sobreaviso</div>
       <table class="grid sa-tabela planilha"><thead><tr><th class="name">${cabSA}</th>${cabDias}</tr></thead><tbody>`;
   }
