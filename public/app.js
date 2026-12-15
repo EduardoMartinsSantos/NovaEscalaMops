@@ -95,6 +95,9 @@ const state = {
   mes: mesAtual(),
   filtro: { busca: '' },
   filtrosEscala: {}, // filtros por coluna da escala, estilo Excel (chave → Set de valores permitidos)
+  // Agrupamento "Mesa": um bucket de filtro por quadro (chave = id da mesa, ou 'sem'), independente do
+  // filtro acima — cada mesa filtra as próprias colunas sem afetar as outras.
+  filtrosMesa: {},
   // 'turno' | 'fds' | 'mesa' (o agrupamento por torre foi removido; preferência antiga vira 'turno').
   agrupar: ['fds', 'mesa'].includes(lerPreferencia('agrupar', 'turno')) ? lerPreferencia('agrupar', 'turno') : 'turno',
   // Colunas Torre…Escala recolhidas na escala; no celular começa recolhido (só Nome), sem mexer na preferência
@@ -487,10 +490,16 @@ async function carregarEscalaExtraDoMes() {
   state.escalasExtraDoMes = await Promise.all(state.periodosExtra.map((e) => api('GET', `/escalas-extraordinarias/${e.id}`)));
 }
 
-// Busca por nome + filtros por coluna (vale para as três tabelas da escala e para o Excel).
-function passaFiltroEscala(c, ignorar) {
+// Só a busca por nome (sem filtro de coluna) — usada em "Mesa", onde o filtro de coluna é por quadro.
+function passaBuscaEscala(c) {
   const busca = state.filtro.busca.trim().toLowerCase();
-  return (!busca || c.nome.toLowerCase().includes(busca)) && passaFiltros(c, COLUNAS_ESCALA, state.filtrosEscala, ignorar);
+  return !busca || c.nome.toLowerCase().includes(busca);
+}
+
+// Busca por nome + filtros por coluna (vale para as três tabelas da escala e para o Excel). `filtros` pode
+// ser o global (state.filtrosEscala) ou o bucket de um quadro de Mesa (state.filtrosMesa[chave]).
+function passaFiltroEscala(c, ignorar, filtros = state.filtrosEscala) {
+  return passaBuscaEscala(c) && passaFiltros(c, COLUNAS_ESCALA, filtros, ignorar);
 }
 
 // Colaborador aparece na escala entre o Mês início na escala e o Mês fim. Com Mês fim, aparece até ele
@@ -500,6 +509,8 @@ const ativoNoMes = (c, mes) =>
 const naEscalaNoMes = (c, mes) => !!c.na_escala && ativoNoMes(c, mes);
 
 function colaboradoresVisiveis() {
+  // "Mesa": o filtro de coluna é por quadro (mesasComGrupos aplica), aqui só entra a busca por nome.
+  if (state.agrupar === 'mesa') return state.colaboradores.filter((c) => naEscalaNoMes(c, state.mes) && passaBuscaEscala(c));
   return state.colaboradores.filter((c) => naEscalaNoMes(c, state.mes) && passaFiltroEscala(c));
 }
 
@@ -581,13 +592,7 @@ function exportarExcel() {
   };
   // Grupos + linha "Em serviço" (contando só os colaboradores do bloco, sem repetir id).
   const blocoEscala = (grupos, membros) => {
-    let paiAnterior;
-    for (const { titulo, grupo, pai } of grupos) {
-      // Agrupamento "Mesa": linha extra com o nome da mesa antes do primeiro turno dela.
-      if (pai !== undefined && pai !== paiAnterior) {
-        linhaGrupo(pai);
-        paiAnterior = pai;
-      }
+    for (const { titulo, grupo } of grupos) {
       linhaGrupo(`${titulo} (${grupo.length})`);
       for (const c of grupo) {
         linhas.push({ celulas: [...infoColaborador(c), ...dias.map((d) => celulaDia(cel.get(`${c.id}|${d}`), d, c))] });
@@ -611,9 +616,18 @@ function exportarExcel() {
   // Escala principal (mesmo agrupamento e filtros da tela) e, abaixo, o 12x36.
   const principais = colabs.filter((c) => !eh12x36(c));
   const revezamento = colabs.filter(eh12x36);
-  cabecalho('ESCALA');
-  const gruposPrincipais = gruposDaGrade(principais);
-  blocoEscala(gruposPrincipais, gruposPrincipais.flatMap((g) => g.grupo));
+  if (state.agrupar === 'mesa') {
+    // Um bloco por mesa, igual ao 12x36 abaixo (tituloBloco + cabeçalho + grupos próprios).
+    for (const { mesa, grupos } of mesasComGrupos(principais)) {
+      tituloBloco((mesa ? (mesa.nome ? `${mesa.codigo} — ${mesa.nome}` : mesa.codigo) : 'Sem mesa').toUpperCase());
+      cabecalho('ESCALA');
+      blocoEscala(grupos, grupos.flatMap((g) => g.grupo));
+    }
+  } else {
+    cabecalho('ESCALA');
+    const gruposPrincipais = gruposDaGrade(principais);
+    blocoEscala(gruposPrincipais, gruposPrincipais.flatMap((g) => g.grupo));
+  }
   if (revezamento.length) {
     tituloBloco('12X36');
     cabecalho('ESCALA');
@@ -999,36 +1013,6 @@ function gruposDaGrade(colabs) {
       },
     ].filter((g) => g.grupo.length);
   }
-  // Por mesa: um grupo-pai por mesa (ordem do cadastro) e, dentro dele, um subgrupo por turno
-  // (mesma ordem do ramo abaixo). Mesa é multivalor — quem tem 2 mesas aparece nas 2 seções.
-  // Quem não tem mesa nenhuma cai no grupo-pai "Sem mesa", pro mesmo não sumir da escala.
-  if (state.agrupar === 'mesa') {
-    const ordemTorre = new Map(state.torres.map((t, i) => [t.id, i]));
-    const porTorre = (a, b) =>
-      (ordemTorre.get(a.torre_id) ?? 999) - (ordemTorre.get(b.torre_id) ?? 999) || a.nome.localeCompare(b.nome);
-    const turnos = [...state.turnos]
-      .filter((t) => t.padrao !== '12x36')
-      .sort((a, b) => ORDEM_PADRAO.indexOf(a.padrao) - ORDEM_PADRAO.indexOf(b.padrao) || a.inicio.localeCompare(b.inicio));
-    const mesasOrdenadas = [...state.mesas].sort((a, b) => a.ordem - b.ordem || a.codigo.localeCompare(b.codigo));
-    const subgrupos = (membros, pai) => [
-      ...turnos.map((t) => ({
-        pai,
-        titulo: `${t.codigo} — ${t.nome} (${t.inicio} às ${t.fim})`,
-        cabecalho: `${tagTurno(t)} ${esc(t.nome)} <span class="muted">${t.inicio} às ${t.fim}</span>`,
-        grupo: membros.filter((c) => c.turno_id === t.id).sort(comOrdemManual(porTorre)),
-      })),
-      {
-        pai,
-        titulo: 'Sem turno',
-        cabecalho: '<span class="muted">Sem turno</span>',
-        grupo: membros.filter((c) => !porId(state.turnos, c.turno_id)).sort(comOrdemManual(porTorre)),
-      },
-    ];
-    return [
-      ...mesasOrdenadas.flatMap((m) => subgrupos(colabs.filter((c) => c.mesa_ids?.includes(m.id)), m.codigo)),
-      ...subgrupos(colabs.filter((c) => !c.mesa_ids?.length), 'Sem mesa'),
-    ].filter((g) => g.grupo.length);
-  }
   // Por turno: dentro de cada turno, colaboradores pela ordem das torres e depois nome.
   const ordemTorre = new Map(state.torres.map((t, i) => [t.id, i]));
   const porTorre = (a, b) =>
@@ -1052,6 +1036,39 @@ function gruposDaGrade(colabs) {
     grupo: colabs.filter((c) => !porId(state.turnos, c.turno_id)).sort(comOrdemManual(porTorre)),
   });
   return grupos.filter((g) => g.grupo.length);
+}
+
+// Agrupar por Mesa: um quadro (tabela própria) por mesa — ordem e cor do cadastro de Mesas — e, dentro
+// dele, subgrupos por turno (mesmo critério do ramo "turno" de gruposDaGrade). Mesa é multivalor: quem tem
+// 2 mesas aparece nos 2 quadros. Quem não tem mesa nenhuma cai no quadro "Sem mesa", pra não sumir da escala.
+function mesasComGrupos(colabs) {
+  const ordemTorre = new Map(state.torres.map((t, i) => [t.id, i]));
+  const porTorre = (a, b) =>
+    (ordemTorre.get(a.torre_id) ?? 999) - (ordemTorre.get(b.torre_id) ?? 999) || a.nome.localeCompare(b.nome);
+  const turnos = [...state.turnos]
+    .filter((t) => t.padrao !== '12x36')
+    .sort((a, b) => ORDEM_PADRAO.indexOf(a.padrao) - ORDEM_PADRAO.indexOf(b.padrao) || a.inicio.localeCompare(b.inicio));
+  const gruposDe = (membros) =>
+    [
+      ...turnos.map((t) => ({
+        titulo: `${t.codigo} — ${t.nome} (${t.inicio} às ${t.fim})`,
+        cabecalho: `${tagTurno(t)} ${esc(t.nome)} <span class="muted">${t.inicio} às ${t.fim}</span>`,
+        grupo: membros.filter((c) => c.turno_id === t.id).sort(comOrdemManual(porTorre)),
+      })),
+      {
+        titulo: 'Sem turno',
+        cabecalho: '<span class="muted">Sem turno</span>',
+        grupo: membros.filter((c) => !porId(state.turnos, c.turno_id)).sort(comOrdemManual(porTorre)),
+      },
+    ].filter((g) => g.grupo.length);
+  const mesasOrdenadas = [...state.mesas].sort((a, b) => a.ordem - b.ordem || a.codigo.localeCompare(b.codigo));
+  // Filtro de coluna independente por quadro (state.filtrosMesa[chave]) — não existe pra quem não tem mesa
+  // ainda quando clicam no botão a primeira vez, por isso o `|| {}`.
+  const comFiltro = (membros, chave) => membros.filter((c) => passaFiltros(c, COLUNAS_ESCALA, state.filtrosMesa[chave] || {}));
+  return [
+    ...mesasOrdenadas.map((m) => ({ mesa: m, grupos: gruposDe(comFiltro(colabs.filter((c) => c.mesa_ids?.includes(m.id)), String(m.id))) })),
+    { mesa: null, grupos: gruposDe(comFiltro(colabs.filter((c) => !c.mesa_ids?.length), 'sem')) },
+  ].filter((q) => q.grupos.length);
 }
 
 // Esconde as colunas desmarcadas na engrenagem e ajusta a largura do bloco de informações.
@@ -1667,12 +1684,18 @@ function renderGrade() {
   const botaoDetalhes = `<button class="recolher" data-recolher title="${
     state.detalhesRecolhidos ? 'Mostrar' : 'Recolher'
   } as colunas Torre, Turno, Mesa, Contrato, Horário, Escala e Equipe">${state.detalhesRecolhidos ? '▸' : '◂'}</button>`;
-  const bf = (chave) => botaoFiltro(chave, state.filtrosEscala);
-  const cabNome = `<div class="pl"><span>Nome ${bf('nome')} ${botaoDetalhes}</span>`
-    + `<span data-k="torre">Torre ${bf('torre')}</span><span data-k="turno">Turno ${bf('turno')}</span><span data-k="mesa">Mesa ${bf('mesa')}</span>`
-    + `<span data-k="contrato">Contrato ${bf('contrato')}</span><span data-k="horario">Horário ${bf('horario')}</span>`
-    + `<span data-k="horario_fds">Horário FDS ${bf('horario_fds')}</span><span data-k="escala">Escala ${bf('escala')}</span>`
-    + `<span data-k="equipe">Equipe ${bf('equipe')}</span></div>`;
+  // Agrupamento "Mesa": cada quadro tem seu próprio filtro por coluna (mesaKey identifica o quadro pro
+  // clique do filtro saber em qual bucket de state.filtrosMesa mexer); nos demais agrupamentos, mesaKey vem
+  // undefined e os botões usam o filtro global de sempre (state.filtrosEscala).
+  const cabNomeDe = (filtros, mesaKey) => {
+    const bf = (chave) => botaoFiltro(chave, filtros, mesaKey);
+    return `<div class="pl"><span>Nome ${bf('nome')} ${botaoDetalhes}</span>`
+      + `<span data-k="torre">Torre ${bf('torre')}</span><span data-k="turno">Turno ${bf('turno')}</span><span data-k="mesa">Mesa ${bf('mesa')}</span>`
+      + `<span data-k="contrato">Contrato ${bf('contrato')}</span><span data-k="horario">Horário ${bf('horario')}</span>`
+      + `<span data-k="horario_fds">Horário FDS ${bf('horario_fds')}</span><span data-k="escala">Escala ${bf('escala')}</span>`
+      + `<span data-k="equipe">Equipe ${bf('equipe')}</span></div>`;
+  };
+  const cabNome = cabNomeDe(state.filtrosEscala);
   const cabDias = dias
     .map(
       (d) =>
@@ -1682,17 +1705,11 @@ function renderGrade() {
     )
     .join('');
   // Uma tabela de escala (cabeçalho, grupos e a linha "Em serviço" dos seus colaboradores).
-  const tabelaEscala = (chave, grupos, membros, vazio) => {
+  const tabelaEscala = (chave, grupos, membros, vazio, cabNomeDaTabela = cabNome) => {
     const arrastavel = podeEditarEscala();
-    let t = `<table class="grid planilha"><thead><tr><th class="name">${cabNome}</th>${cabDias}</tr></thead><tbody>`;
+    let t = `<table class="grid planilha"><thead><tr><th class="name">${cabNomeDaTabela}</th>${cabDias}</tr></thead><tbody>`;
     if (vazio) t += `<tr><td class="name muted">${vazio}</td><td colspan="${dias.length}"></td></tr>`;
-    let paiAnterior;
-    for (const [gi, { cabecalho, grupo, pai }] of grupos.entries()) {
-      // Agrupamento "Mesa": cabeçalho extra da mesa antes do primeiro turno dela (2º nível).
-      if (pai !== undefined && pai !== paiAnterior) {
-        t += `<tr class="group mesa-group"><td class="name"><strong>${esc(pai)}</strong></td><td colspan="${dias.length}"></td></tr>`;
-        paiAnterior = pai;
-      }
+    for (const [gi, { cabecalho, grupo }] of grupos.entries()) {
       t += `<tr class="group"><td class="name">${cabecalho} <span class="muted">(${grupo.length})</span></td><td colspan="${dias.length}"></td></tr>`;
       for (const c of grupo) {
         t += `<tr data-colab="${c.id}" data-grupo="${chave}-${gi}"><td class="name">${nomePlanilha(c, { arrastavel })}</td>`;
@@ -1730,8 +1747,22 @@ function renderGrade() {
   const revezamento = colabs.filter(eh12x36);
   // "Em serviço" conta só quem aparece em cada tabela (ex.: a visão Fim de semana oculta quem não participa).
   const exibidos = (grupos) => grupos.flatMap((g) => g.grupo);
-  const gruposPrincipais = gruposDaGrade(principais);
-  let html = tabelaEscala('p', gruposPrincipais, exibidos(gruposPrincipais), colabs.length ? '' : 'Nenhum colaborador.');
+  let html = '';
+  if (state.agrupar === 'mesa') {
+    // Um quadro (tabela própria) por mesa, com a cor do cadastro de Mesas pintando a faixa toda do título
+    // (sem tag), mesmo esquema das outras tabelas extras (12x36, Sobreaviso) desta tela.
+    const quadros = mesasComGrupos(principais);
+    for (const { mesa, grupos } of quadros) {
+      const mesaKey = mesa ? String(mesa.id) : 'sem';
+      const titulo = mesa ? esc(mesa.nome ? `${mesa.codigo} — ${mesa.nome}` : mesa.codigo) : '<span class="muted">Sem mesa</span>';
+      const cabQuadro = cabNomeDe(state.filtrosMesa[mesaKey] || {}, mesaKey);
+      html += `<div class="tabela-titulo" style="--c:${esc(mesa?.cor || '')}">${titulo}</div>${tabelaEscala(`m${mesaKey}`, grupos, exibidos(grupos), '', cabQuadro)}`;
+    }
+    if (!quadros.length) html += tabelaEscala('p', [], [], 'Nenhum colaborador.');
+  } else {
+    const gruposPrincipais = gruposDaGrade(principais);
+    html = tabelaEscala('p', gruposPrincipais, exibidos(gruposPrincipais), colabs.length ? '' : 'Nenhum colaborador.');
+  }
   if (revezamento.length) {
     html += `<div class="tabela-titulo">12x36</div>${tabelaEscala('12', grupos12x36(revezamento), exibidos(grupos12x36(revezamento)))}`;
   }
@@ -2448,14 +2479,22 @@ function ligarEventosGrade() {
     const bf = e.target.closest('[data-filtro]');
     if (bf) {
       const chave = bf.dataset.filtro;
-      const base = state.colaboradores.filter((c) => naEscalaNoMes(c, state.mes) && passaFiltroEscala(c, chave));
+      const mesaKey = bf.dataset.mesa;
+      // Agrupamento "Mesa": filtro é por quadro (state.filtrosMesa[mesaKey]), e as opções mostradas vêm só
+      // de quem está naquele quadro; fora dele, é o filtro global de sempre (state.filtrosEscala).
+      const filtros = mesaKey !== undefined ? (state.filtrosMesa[mesaKey] ??= {}) : state.filtrosEscala;
+      let universo = state.colaboradores.filter((c) => naEscalaNoMes(c, state.mes) && passaBuscaEscala(c));
+      if (mesaKey !== undefined) {
+        universo = universo.filter((c) => (mesaKey === 'sem' ? !c.mesa_ids?.length : c.mesa_ids?.includes(Number(mesaKey))));
+      }
+      const base = universo.filter((c) => passaFiltros(c, COLUNAS_ESCALA, filtros, chave));
       return abrirFiltro(bf, {
         titulo: COLUNAS_ESCALA[chave].rotulo,
         valores: base.map(COLUNAS_ESCALA[chave].valor),
-        selecionados: state.filtrosEscala[chave],
+        selecionados: filtros[chave],
         aoAplicar(sel) {
-          if (sel) state.filtrosEscala[chave] = sel;
-          else delete state.filtrosEscala[chave];
+          if (sel) filtros[chave] = sel;
+          else delete filtros[chave];
           renderGrade();
         },
       });
@@ -2970,10 +3009,10 @@ function passaFiltros(item, colunas, filtros, ignorar) {
   return Object.entries(filtros).every(([k, permitidos]) => k === ignorar || permitidos.has(colunas[k].valor(item)));
 }
 
-function botaoFiltro(chave, filtros) {
-  return `<button class="filtro-btn ${filtros[chave] ? 'ativo' : ''}" data-filtro="${chave}" title="${
-    filtros[chave] ? 'Filtrado — clique para alterar' : 'Filtrar'
-  }">▾</button>`;
+function botaoFiltro(chave, filtros, mesaKey) {
+  return `<button class="filtro-btn ${filtros[chave] ? 'ativo' : ''}" data-filtro="${chave}" ${
+    mesaKey !== undefined ? `data-mesa="${esc(mesaKey)}"` : ''
+  } title="${filtros[chave] ? 'Filtrado — clique para alterar' : 'Filtrar'}">▾</button>`;
 }
 
 function thFiltroColab(chave) {
