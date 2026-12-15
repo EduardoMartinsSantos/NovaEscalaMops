@@ -95,8 +95,8 @@ const state = {
   mes: mesAtual(),
   filtro: { busca: '' },
   filtrosEscala: {}, // filtros por coluna da escala, estilo Excel (chave → Set de valores permitidos)
-  // 'turno' | 'fds' (o agrupamento por torre foi removido; preferência antiga vira 'turno').
-  agrupar: lerPreferencia('agrupar', 'turno') === 'fds' ? 'fds' : 'turno',
+  // 'turno' | 'fds' | 'mesa' (o agrupamento por torre foi removido; preferência antiga vira 'turno').
+  agrupar: ['fds', 'mesa'].includes(lerPreferencia('agrupar', 'turno')) ? lerPreferencia('agrupar', 'turno') : 'turno',
   // Colunas Torre…Escala recolhidas na escala; no celular começa recolhido (só Nome), sem mexer na preferência
   // de quem já escolheu antes nesse navegador. O botão ◂/▸ continua liberando as colunas quando quiser.
   detalhesRecolhidos:
@@ -349,6 +349,7 @@ function viewEscala() {
           <span>Agrupar por</span>
           <button data-g="turno" class="${state.agrupar === 'turno' ? 'active' : ''}">Turno</button>
           <button data-g="fds" class="${state.agrupar === 'fds' ? 'active' : ''}" title="Agrupa pelo turno de fim de semana">Fim de semana</button>
+          <button data-g="mesa" class="${state.agrupar === 'mesa' ? 'active' : ''}" title="Agrupa por mesa e, dentro dela, por turno">Mesa</button>
           <button data-g="extra" class="extra ${state.agrupar === 'extra' ? 'active' : ''}" title="Escala Extraordinária: montada à parte em Cadastros, não mexe na escala normal">Extraordinária</button>
         </div>
         <span class="spacer"></span>
@@ -578,21 +579,28 @@ function exportarExcel() {
     linhas.push({ altura: 12, celulas: [] });
     linhas.push({ altura: 22, celulas: [{ v: texto, e: { bold: true, size: 13, align: 'left' } }] });
   };
-  // Grupos + linha "Em serviço" (contando só os colaboradores do bloco).
+  // Grupos + linha "Em serviço" (contando só os colaboradores do bloco, sem repetir id).
   const blocoEscala = (grupos, membros) => {
-    for (const { titulo, grupo } of grupos) {
+    let paiAnterior;
+    for (const { titulo, grupo, pai } of grupos) {
+      // Agrupamento "Mesa": linha extra com o nome da mesa antes do primeiro turno dela.
+      if (pai !== undefined && pai !== paiAnterior) {
+        linhaGrupo(pai);
+        paiAnterior = pai;
+      }
       linhaGrupo(`${titulo} (${grupo.length})`);
       for (const c of grupo) {
         linhas.push({ celulas: [...infoColaborador(c), ...dias.map((d) => celulaDia(cel.get(`${c.id}|${d}`), d, c))] });
       }
     }
+    const membrosUnicos = [...new Map(membros.map((c) => [c.id, c])).values()];
     mesclar.push({ linha: linhas.length, de: 0, ate: INFO - 1 });
     linhas.push({
       celulas: [
         { v: 'EM SERVIÇO', e: { bold: true, align: 'left' } },
         ...Array.from({ length: INFO - 1 }, () => ({ v: '' })),
         ...dias.map((d) => {
-          const n = membros.filter((c) => cel.get(`${c.id}|${d}`)?.tipo === 'TURNO').length;
+          const n = membrosUnicos.filter((c) => cel.get(`${c.id}|${d}`)?.tipo === 'TURNO').length;
           const fds = fimDeSemana(d);
           return { v: fds && n < MINIMO_FDS ? `${n} !!!` : n, e: { bold: true, ...(fds ? XL.fimDeSemana : {}) } };
         }),
@@ -989,6 +997,36 @@ function gruposDaGrade(colabs) {
         cabecalho: '<strong>FDS</strong> <span class="muted">Sem turno de fim de semana (usa o turno normal)</span>',
         grupo: colabs.filter((c) => !naoParticipaFds(c) && !c.turno_fds_id).sort(comOrdemManual(porTorre)),
       },
+    ].filter((g) => g.grupo.length);
+  }
+  // Por mesa: um grupo-pai por mesa (ordem do cadastro) e, dentro dele, um subgrupo por turno
+  // (mesma ordem do ramo abaixo). Mesa é multivalor — quem tem 2 mesas aparece nas 2 seções.
+  // Quem não tem mesa nenhuma cai no grupo-pai "Sem mesa", pro mesmo não sumir da escala.
+  if (state.agrupar === 'mesa') {
+    const ordemTorre = new Map(state.torres.map((t, i) => [t.id, i]));
+    const porTorre = (a, b) =>
+      (ordemTorre.get(a.torre_id) ?? 999) - (ordemTorre.get(b.torre_id) ?? 999) || a.nome.localeCompare(b.nome);
+    const turnos = [...state.turnos]
+      .filter((t) => t.padrao !== '12x36')
+      .sort((a, b) => ORDEM_PADRAO.indexOf(a.padrao) - ORDEM_PADRAO.indexOf(b.padrao) || a.inicio.localeCompare(b.inicio));
+    const mesasOrdenadas = [...state.mesas].sort((a, b) => a.ordem - b.ordem || a.codigo.localeCompare(b.codigo));
+    const subgrupos = (membros, pai) => [
+      ...turnos.map((t) => ({
+        pai,
+        titulo: `${t.codigo} — ${t.nome} (${t.inicio} às ${t.fim})`,
+        cabecalho: `${tagTurno(t)} ${esc(t.nome)} <span class="muted">${t.inicio} às ${t.fim}</span>`,
+        grupo: membros.filter((c) => c.turno_id === t.id).sort(comOrdemManual(porTorre)),
+      })),
+      {
+        pai,
+        titulo: 'Sem turno',
+        cabecalho: '<span class="muted">Sem turno</span>',
+        grupo: membros.filter((c) => !porId(state.turnos, c.turno_id)).sort(comOrdemManual(porTorre)),
+      },
+    ];
+    return [
+      ...mesasOrdenadas.flatMap((m) => subgrupos(colabs.filter((c) => c.mesa_ids?.includes(m.id)), m.codigo)),
+      ...subgrupos(colabs.filter((c) => !c.mesa_ids?.length), 'Sem mesa'),
     ].filter((g) => g.grupo.length);
   }
   // Por turno: dentro de cada turno, colaboradores pela ordem das torres e depois nome.
@@ -1648,7 +1686,13 @@ function renderGrade() {
     const arrastavel = podeEditarEscala();
     let t = `<table class="grid planilha"><thead><tr><th class="name">${cabNome}</th>${cabDias}</tr></thead><tbody>`;
     if (vazio) t += `<tr><td class="name muted">${vazio}</td><td colspan="${dias.length}"></td></tr>`;
-    for (const [gi, { cabecalho, grupo }] of grupos.entries()) {
+    let paiAnterior;
+    for (const [gi, { cabecalho, grupo, pai }] of grupos.entries()) {
+      // Agrupamento "Mesa": cabeçalho extra da mesa antes do primeiro turno dela (2º nível).
+      if (pai !== undefined && pai !== paiAnterior) {
+        t += `<tr class="group mesa-group"><td class="name"><strong>${esc(pai)}</strong></td><td colspan="${dias.length}"></td></tr>`;
+        paiAnterior = pai;
+      }
       t += `<tr class="group"><td class="name">${cabecalho} <span class="muted">(${grupo.length})</span></td><td colspan="${dias.length}"></td></tr>`;
       for (const c of grupo) {
         t += `<tr data-colab="${c.id}" data-grupo="${chave}-${gi}"><td class="name">${nomePlanilha(c, { arrastavel })}</td>`;
@@ -1666,10 +1710,12 @@ function renderGrade() {
         t += '</tr>';
       }
     }
-    // Quantos estão em turno por dia (entre os colaboradores desta tabela).
+    // Quantos estão em turno por dia (entre os colaboradores desta tabela). Dedup por id: no
+    // agrupamento Mesa, quem tem 2 mesas aparece 2x em `membros` e não pode contar em dobro.
+    const membrosUnicos = [...new Map(membros.map((c) => [c.id, c])).values()];
     t += `</tbody><tfoot><tr class="sep"><td class="name">Em serviço</td>${dias
       .map((d) => {
-        const n = membros.filter((c) => cel.get(`${c.id}|${d}`)?.tipo === 'TURNO').length;
+        const n = membrosUnicos.filter((c) => cel.get(`${c.id}|${d}`)?.tipo === 'TURNO').length;
         const poucos = ehFimDeSemana(d) && n < MINIMO_FDS;
         return `<td class="${clsDia(d)}" ${poucos ? `title="Menos de ${MINIMO_FDS} em serviço no fim de semana"` : ''}>${
           poucos ? `${n}<span class="alerta-fds">!!!</span>` : n || '<span class="muted">0</span>'

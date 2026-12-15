@@ -187,6 +187,8 @@ table.grid.planilha .pl span:not(.n) { text-align: center; font-size: 11px; }
 table.grid.planilha .pl .n { font-size: 11.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 table.grid.planilha tr.group td { background: #a3a3a3; color: #fff; text-transform: uppercase; }
 table.grid.planilha tr.group td .muted { color: #f1f1f1; }
+/* Agrupamento "Mesa": cabeçalho da mesa (1º nível), mais escuro que o do turno (2º nível) dentro dela. */
+table.grid.planilha tr.mesa-group td { background: #1f3b64; font-size: 12.5px; }
 table.grid.planilha td.cell { font-variant-numeric: tabular-nums; white-space: nowrap; }
 table.grid.planilha td.p-trab { background: #c6efce; color: #0b5a1c; }
 table.grid.planilha td.p-folga { background: #e6a5a5; }
@@ -201,6 +203,7 @@ table.grid.planilha td.p-folga-banco { background: var(--roxo-banco); color: #4c
   table.grid.planilha td.p-atestado { background: #5a4a12; color: #ffe8a3; }
   table.grid.planilha td.p-folga-banco { background: var(--roxo-banco); color: #d9c8f5; }
   table.grid.planilha tr.group td { background: #3a3f48; }
+  table.grid.planilha tr.mesa-group td { background: #15294a; }
 }
 
 .legend { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
