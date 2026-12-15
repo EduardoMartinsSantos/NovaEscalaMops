@@ -4418,7 +4418,7 @@ function dialogFeriasPj(c) {
 
 // Tela de cadastro genérica: lista + formulário em dialog.
 // Um bloco de cadastro (título, botão "+ Novo" e tabela) desenhado dentro de `alvo`.
-function telaCadastro({ titulo, subtitulo, recurso, novo, colunas, linha, form, corpo, emUso, ordenar, filtrar, aoAbrir }, alvo = main) {
+function telaCadastro({ titulo, subtitulo, recurso, novo, colunas, linha, form, corpo, emUso, excluirConfirmar, ordenar, filtrar, aoAbrir }, alvo = main) {
   alvo.innerHTML = `
     <div class="bloco-head">
       <div><h2>${esc(titulo)}</h2><p class="muted">${esc(subtitulo)}</p></div>
@@ -4469,8 +4469,8 @@ function telaCadastro({ titulo, subtitulo, recurso, novo, colunas, linha, form, 
     const del = e.target.closest('[data-del]');
     if (!del) return;
     const x = porId(lista(), Number(del.dataset.del));
-    if (emUso(x)) return toast(`${x.codigo} está em uso por colaboradores. Desative em vez de excluir.`, true);
-    if (!confirm(`Excluir ${x.codigo}?`)) return;
+    if (emUso?.(x)) return toast(`${x.codigo} está em uso por colaboradores. Desative em vez de excluir.`, true);
+    if (!confirm(excluirConfirmar ? excluirConfirmar(x) : `Excluir ${x.codigo}?`)) return;
     try {
       await api('DELETE', `/${recurso}/${x.id}`);
       await carregarBase();
@@ -4512,7 +4512,12 @@ function viewTorres(alvo) {
       contar(t),
       t.ativo ? 'Ativa' : 'Inativa',
     ],
-    emUso: (t) => contar(t) + contarSA(t) > 0,
+    // Sem emUso: Torre pode ser excluída mesmo em uso — quem estiver com ela atrelada fica com o campo em
+    // branco (o backend zera torre_id/sobreaviso_torre_id em vez de bloquear).
+    excluirConfirmar: (t) => {
+      const n = contar(t) + contarSA(t);
+      return n > 0 ? `Excluir ${t.codigo}? ${n} colaborador(es) usam essa torre e ficarão sem torre definida.` : `Excluir ${t.codigo}?`;
+    },
     aoAbrir: ligarEditorSerie,
     corpo: (t) => `${camposComuns(t, '#2563eb')}
       <label class="field"><span>Ordem de exibição</span><input type="number" name="ordem" min="0" step="1" value="${esc(t?.ordem ?? torresReais().length + 1)}"></label>
@@ -4553,7 +4558,9 @@ function viewTurnos(alvo) {
       contar(t),
       t.ativo ? 'Ativo' : 'Inativo',
     ],
-    emUso: (t) => contar(t) > 0,
+    // Sem emUso: Turno pode ser excluído mesmo em uso — quem estiver com ele atrelado fica com o campo em
+    // branco (o backend zera turno_id/turno_fds_id em vez de bloquear).
+    excluirConfirmar: (t) => (contar(t) > 0 ? `Excluir ${t.codigo}? ${contar(t)} colaborador(es) usam esse turno e ficarão sem turno definido.` : `Excluir ${t.codigo}?`),
     corpo: (t) => `${camposComuns(t, '#0ea5e9')}
       <div class="row">
         <label class="field"><span>Início *</span><input type="time" name="inicio" required value="${esc(t?.inicio)}"></label>
@@ -4589,7 +4596,9 @@ function telaCadastroSimples({ titulo, subtitulo, recurso, campo, novo, feminino
     novo,
     colunas: ['Ordem', 'Tag', 'Nome', 'Colaboradores', 'Status'],
     linha: (x) => [x.ordem, tag(x), esc(x.nome), contar(x), x.ativo ? ativo[0] : ativo[1]],
-    emUso: (x) => contar(x) > 0,
+    // Sem emUso: pode excluir mesmo em uso — quem estiver com essa tag atrelada fica sem ela (o backend zera
+    // o vínculo em vez de bloquear).
+    excluirConfirmar: (x) => (contar(x) > 0 ? `Excluir ${x.codigo}? ${contar(x)} colaborador(es) usam essa tag e ficarão sem ela.` : `Excluir ${x.codigo}?`),
     corpo: (x) => `${camposComuns(x, cor)}
       <label class="field"><span>Ordem de exibição</span><input type="number" name="ordem" min="0" step="1" value="${esc(
         x?.ordem ?? state[recurso].length + 1
