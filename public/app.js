@@ -1711,12 +1711,16 @@ function renderGrade() {
   // Uma tabela de escala (cabeçalho, grupos e a linha "Em serviço" dos seus colaboradores).
   const tabelaEscala = (chave, grupos, membros, vazio, cabNomeDaTabela = cabNome) => {
     const arrastavel = podeEditarEscala();
-    let t = `<table class="grid planilha"><thead><tr><th class="name">${cabNomeDaTabela}</th>${cabDias}</tr></thead><tbody>`;
-    if (vazio) t += `<tr><td class="name muted">${vazio}</td><td colspan="${dias.length}"></td></tr>`;
+    let t = `<table class="grid planilha teste-grupo-lateral"><thead><tr><th class="group-side"></th><th class="name">${cabNomeDaTabela}</th>${cabDias}</tr></thead><tbody>`;
+    if (vazio) t += `<tr><td class="group-side"></td><td class="name muted">${vazio}</td><td colspan="${dias.length}"></td></tr>`;
     for (const [gi, { cabecalho, grupo }] of grupos.entries()) {
-      t += `<tr class="group"><td class="name">${cabecalho} <span class="muted">(${grupo.length})</span></td><td colspan="${dias.length}"></td></tr>`;
-      for (const c of grupo) {
-        t += `<tr data-colab="${c.id}" data-grupo="${chave}-${gi}"><td class="name">${nomePlanilha(c, { arrastavel })}</td>`;
+      // Lateral abreviada: só o chip do turno (código, com nome/horário no title ao passar o mouse), na cor do turno.
+      const chip = cabecalho.match(/^<span class="tag[^>]*>.*?<\/span>/)?.[0] || cabecalho;
+      const cor = chip.match(/--c:([^;"]+)/)?.[1] || '';
+      for (const [mi, c] of grupo.entries()) {
+        const ladoGrupo =
+          mi === 0 ? `<td class="group-side" rowspan="${grupo.length}" style="--c:${esc(cor)}"><div>${chip}</div></td>` : '';
+        t += `<tr data-colab="${c.id}" data-grupo="${chave}-${gi}">${ladoGrupo}<td class="name">${nomePlanilha(c, { arrastavel })}</td>`;
         for (const d of dias) {
           const x = cel.get(`${c.id}|${d}`);
           const cp = comp.get(`${c.id}|${d}`) || [];
@@ -1734,7 +1738,7 @@ function renderGrade() {
     // Quantos estão em turno por dia (entre os colaboradores desta tabela). Dedup por id: no
     // agrupamento Mesa, quem tem 2 mesas aparece 2x em `membros` e não pode contar em dobro.
     const membrosUnicos = [...new Map(membros.map((c) => [c.id, c])).values()];
-    t += `</tbody><tfoot><tr class="sep"><td class="name">Em serviço</td>${dias
+    t += `</tbody><tfoot><tr class="sep"><td class="group-side"></td><td class="name">Em serviço</td>${dias
       .map((d) => {
         const n = membrosUnicos.filter((c) => cel.get(`${c.id}|${d}`)?.tipo === 'TURNO').length;
         const poucos = ehFimDeSemana(d) && n < MINIMO_FDS;

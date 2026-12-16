@@ -203,6 +203,19 @@ table.grid.planilha td.p-folga-banco { background: var(--roxo-banco); color: #4c
   table.grid.planilha tr.group td { background: #3a3f48; }
 }
 
+/* Teste: cabeçalho do grupo (turno) na lateral esquerda, abraçando todas as linhas do grupo, em vez de
+   uma linha horizontal em cima. */
+table.grid.teste-grupo-lateral th.group-side, table.grid.teste-grupo-lateral td.group-side {
+  width: 28px; min-width: 28px; max-width: 28px; padding: 0;
+  background: color-mix(in srgb, var(--c, #a3a3a3) 55%, var(--surface-2));
+}
+table.grid.teste-grupo-lateral td.group-side > div {
+  writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  height: 100%; font-weight: 700; font-size: 11px; text-transform: uppercase; color: #fff;
+}
+table.grid.teste-grupo-lateral td.group-side .tag { background: transparent; border: none; }
+
 .legend { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
 .legend .label { color: var(--muted); font-size: 12px; margin-right: 4px; }
 .legend button { padding: 3px 6px 3px 3px; font-size: 12px; gap: 6px; }
