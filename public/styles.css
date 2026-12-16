@@ -214,7 +214,9 @@ table.grid.teste-grupo-lateral td.group-side > div {
   display: flex; align-items: center; justify-content: center; gap: 6px;
   height: 100%; font-weight: 700; font-size: 11px; text-transform: uppercase; color: #fff;
 }
-table.grid.teste-grupo-lateral td.group-side .tag { background: transparent; border: none; }
+table.grid.teste-grupo-lateral td.group-side .tag, table.grid.teste-grupo-lateral td.group-side .muted {
+  background: transparent; border: none; color: transparent;
+}
 
 .legend { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
 .legend .label { color: var(--muted); font-size: 12px; margin-right: 4px; }

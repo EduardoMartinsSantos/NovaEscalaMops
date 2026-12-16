@@ -1714,12 +1714,15 @@ function renderGrade() {
     let t = `<table class="grid planilha teste-grupo-lateral"><thead><tr><th class="group-side"></th><th class="name">${cabNomeDaTabela}</th>${cabDias}</tr></thead><tbody>`;
     if (vazio) t += `<tr><td class="group-side"></td><td class="name muted">${vazio}</td><td colspan="${dias.length}"></td></tr>`;
     for (const [gi, { cabecalho, grupo }] of grupos.entries()) {
-      // Lateral abreviada: só o chip do turno (código, com nome/horário no title ao passar o mouse), na cor do turno.
+      // Lateral: só uma faixa na cor do turno, sem texto visível; nome/horário aparece no title ao passar o mouse.
       const chip = cabecalho.match(/^<span class="tag[^>]*>.*?<\/span>/)?.[0] || cabecalho;
       const cor = chip.match(/--c:([^;"]+)/)?.[1] || '';
+      const tituloLado = chip.match(/title="([^"]*)"/)?.[1] || cabecalho.replace(/<[^>]*>/g, '').trim();
       for (const [mi, c] of grupo.entries()) {
         const ladoGrupo =
-          mi === 0 ? `<td class="group-side" rowspan="${grupo.length}" style="--c:${esc(cor)}"><div>${chip}</div></td>` : '';
+          mi === 0
+            ? `<td class="group-side" rowspan="${grupo.length}" style="--c:${esc(cor)}" title="${tituloLado}"><div>${chip}</div></td>`
+            : '';
         t += `<tr data-colab="${c.id}" data-grupo="${chave}-${gi}">${ladoGrupo}<td class="name">${nomePlanilha(c, { arrastavel })}</td>`;
         for (const d of dias) {
           const x = cel.get(`${c.id}|${d}`);
