@@ -1717,7 +1717,7 @@ function renderGrade() {
       // Lateral: só uma faixa na cor do turno, sem texto visível; nome/horário aparece no title ao passar o mouse.
       const chip = cabecalho.match(/^<span class="tag[^>]*>.*?<\/span>/)?.[0] || cabecalho;
       const cor = chip.match(/--c:([^;"]+)/)?.[1] || '';
-      const tituloLado = chip.match(/title="([^"]*)"/)?.[1] || cabecalho.replace(/<[^>]*>/g, '').trim();
+      const tituloLado = cabecalho.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
       for (const [mi, c] of grupo.entries()) {
         const ladoGrupo =
           mi === 0

@@ -212,9 +212,11 @@ table.grid.teste-grupo-lateral th.group-side, table.grid.teste-grupo-lateral td.
 table.grid.teste-grupo-lateral td.group-side > div {
   writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap;
   display: flex; align-items: center; justify-content: center; gap: 6px;
-  height: 100%; font-weight: 700; font-size: 11px; text-transform: uppercase; color: #fff;
+  height: 100%; font-weight: 700; font-size: 11px; text-transform: uppercase; color: transparent;
 }
-table.grid.teste-grupo-lateral td.group-side .tag, table.grid.teste-grupo-lateral td.group-side .muted {
+table.grid.teste-grupo-lateral td.group-side .tag,
+table.grid.teste-grupo-lateral td.group-side .muted,
+table.grid.teste-grupo-lateral td.group-side strong {
   background: transparent; border: none; color: transparent;
 }
 table.grid.teste-grupo-lateral td.group-side { position: relative; }
