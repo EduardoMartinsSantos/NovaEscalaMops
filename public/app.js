@@ -1791,24 +1791,22 @@ function renderGrade() {
       + `<span data-k="contrato">Contrato ${bfSA('contrato')}</span><span data-k="horario">Horário</span><span data-k="horario_fds">Horário FDS</span>`
       + `<span data-k="escala">Horas</span><span data-k="equipe">Equipe ${bfSA('equipe')}</span></div>`;
     html += `<div class="tabela-titulo">Sobreaviso</div>
-      <table class="grid sa-tabela planilha teste-grupo-lateral"><thead><tr><th class="group-side"></th><th class="name">${cabSA}</th>${cabDias}</tr></thead><tbody>`;
+      <table class="grid sa-tabela planilha"><thead><tr><th class="name">${cabSA}</th>${cabDias}</tr></thead><tbody>`;
   }
   const ausencia = (id, d) => ['FERIAS', 'FERIAS_PJ', 'ATESTADO'].includes(cel.get(`${id}|${d}`)?.tipo);
   for (const { torre: t, porPessoa, cobertos, habilitados, descobertos, totalTorre, totalDe } of secoes) {
-    const ladoSA = `<td class="group-side" style="--c:${esc(t.cor)}" data-tip="${esc(t.nome)}"><div>${tagSobreaviso(t)}</div></td>`;
-    const ladoSAVazio = `<td class="group-side" style="--c:${esc(t.cor)}"></td>`;
-    html += `<tr class="group sa-group">${ladoSA}<td class="name">Sobreaviso <span class="muted">(${habilitados.length}${
+    html += `<tr class="group sa-group"><td class="name">Sobreaviso ${tagSobreaviso(t)} <span class="muted">(${habilitados.length}${
       totalTorre ? ` · ${fmtHoras(totalTorre)}` : ''
     })</span>${descobertos ? ` <span class="sa-alerta">${descobertos} dia(s) sem ninguém</span>` : ''}</td>${dias
       .map((d) => `<td class="${cobertos.has(d) ? '' : 'sa-vazio'} ${d === hoje ? 'hoje' : ''}" title="${cobertos.has(d) ? '' : 'Sem sobreaviso'}"></td>`)
       .join('')}</tr>`;
     if (!habilitados.length) {
-      html += `<tr>${ladoSAVazio}<td class="name muted">Nenhum colaborador com sobreaviso ${esc(t.codigo)}.</td><td colspan="${dias.length}"></td></tr>`;
+      html += `<tr><td class="name muted">Nenhum colaborador com sobreaviso ${esc(t.codigo)}.</td><td colspan="${dias.length}"></td></tr>`;
     }
     for (const c of habilitados) {
       const total = totalDe(c.id);
       const totalTxt = `<strong class="sa-total" title="Total de horas de sobreaviso no mês">${fmtHoras(total)}</strong>`;
-      html += `<tr class="sa-row">${ladoSAVazio}<td class="name">${nomePlanilha(c, { escala: totalTxt, horario: horarioSobreaviso(t) })}</td>${dias
+      html += `<tr class="sa-row"><td class="name">${nomePlanilha(c, { escala: totalTxt, horario: horarioSobreaviso(t) })}</td>${dias
         .map((d) => {
           const s = porPessoa.get(`${c.id}|${d}`);
           const aus = ausencia(c.id, d);
