@@ -1791,11 +1791,14 @@ function renderGrade() {
       + `<span data-k="contrato">Contrato ${bfSA('contrato')}</span><span data-k="horario">Horário</span><span data-k="horario_fds">Horário FDS</span>`
       + `<span data-k="escala">Horas</span><span data-k="equipe">Equipe ${bfSA('equipe')}</span></div>`;
     html += `<div class="tabela-titulo">Sobreaviso</div>
-      <table class="grid sa-tabela planilha"><thead><tr><th class="name">${cabSA}</th>${cabDias}</tr></thead><tbody>`;
+      <table class="grid sa-tabela planilha teste-grupo-lateral"><thead><tr><th class="group-side"></th><th class="name">${cabSA}</th>${cabDias}</tr></thead><tbody>`;
   }
   const ausencia = (id, d) => ['FERIAS', 'FERIAS_PJ', 'ATESTADO'].includes(cel.get(`${id}|${d}`)?.tipo);
   for (const { torre: t, porPessoa, cobertos, habilitados, descobertos, totalTorre, totalDe } of secoes) {
-    html += `<tr class="group sa-group"><td class="name">Sobreaviso ${tagSobreaviso(t)} <span class="muted">(${habilitados.length}${
+    const totalLinhas = 1 + (habilitados.length || 1);
+    html += `<tr class="group sa-group"><td class="group-side" rowspan="${totalLinhas}" style="--c:${esc(t.cor)}" data-tip="${esc(
+      t.nome
+    )}"><div>${tagSobreaviso(t)}</div></td><td class="name">Sobreaviso <span class="muted">(${habilitados.length}${
       totalTorre ? ` · ${fmtHoras(totalTorre)}` : ''
     })</span>${descobertos ? ` <span class="sa-alerta">${descobertos} dia(s) sem ninguém</span>` : ''}</td>${dias
       .map((d) => `<td class="${cobertos.has(d) ? '' : 'sa-vazio'} ${d === hoje ? 'hoje' : ''}" title="${cobertos.has(d) ? '' : 'Sem sobreaviso'}"></td>`)
