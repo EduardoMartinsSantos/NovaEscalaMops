@@ -247,17 +247,17 @@ table.extra-grade .torre-col { min-width: 48px; }
 /* Respiro de 10px antes da seção Sobreaviso, separando das linhas de turno sem quebrar a tabela. */
 table.extra-grade tr.sa-group td { border-top: 10px solid var(--surface); }
 .chip-remover { border: 0; background: transparent; color: inherit; padding: 0; margin-left: 2px; cursor: pointer; font-size: 11px; line-height: 1; }
-.segmented { display: inline-flex; align-items: center; gap: 0; }
-.segmented > span { color: var(--muted); font-size: 12px; margin-right: 8px; }
-.segmented button { border-radius: 0; margin-left: -1px; }
-.segmented button:first-of-type { border-radius: 8px 0 0 8px; margin-left: 0; }
-.segmented button:last-of-type { border-radius: 0 8px 8px 0; }
-.segmented button.active { background: var(--primary); color: var(--primary-text); border-color: var(--primary); position: relative; }
+.agrupar-wrap { display: flex; align-items: center; gap: 8px; }
+.field-inline { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.field-inline select { font-size: 14px; color: var(--text); }
 /* Extraordinária: destaque colorido próprio, sempre visível (não só quando ativa), pra marcar que é um modo à parte. */
-.segmented button.extra { color: #a855f7; border-color: #a855f7; }
-.segmented button.extra.active { background: #a855f7; color: #fff; border-color: #a855f7; }
-.month-nav { display: flex; align-items: center; gap: 4px; }
-.month-nav strong { min-width: 150px; text-align: center; font-size: 15px; text-transform: capitalize; }
+button.extra { color: #a855f7; border-color: #a855f7; }
+button.extra.active { background: #a855f7; color: #fff; border-color: #a855f7; }
+.month-nav { display: flex; align-items: center; gap: 8px; }
+.month-nav strong { min-width: 150px; text-align: center; font-size: 19px; font-weight: 800; text-transform: capitalize; }
+.month-nav .icon { opacity: .55; border-color: transparent; background: transparent; }
+.month-nav .icon:hover { opacity: 1; }
+.month-nav #mes-hoje { font-size: 12px; opacity: .75; }
 
 /* Popover */
 .popover {

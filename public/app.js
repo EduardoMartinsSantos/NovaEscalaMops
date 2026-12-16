@@ -98,6 +98,8 @@ const state = {
   // Agrupamento "Mesa": um bucket de filtro por quadro (chave = id da mesa, ou 'sem'), independente do
   // filtro acima — cada mesa filtra as próprias colunas sem afetar as outras.
   filtrosMesa: {},
+  // '' = Geral (todas as mesas); id da mesa (string) ou 'sem' = só aquele quadro.
+  mesaSelecionada: '',
   // 'turno' | 'fds' | 'mesa' (o agrupamento por torre foi removido; preferência antiga vira 'turno').
   agrupar: ['fds', 'mesa'].includes(lerPreferencia('agrupar', 'turno')) ? lerPreferencia('agrupar', 'turno') : 'turno',
   // Colunas Torre…Escala recolhidas na escala; no celular começa recolhido (só Nome), sem mexer na preferência
@@ -329,37 +331,45 @@ addEventListener('beforeunload', (e) => {
 // =====================================================================
 
 function viewEscala() {
-  const f = state.filtro;
   main.innerHTML = `
     <div class="page-head">
       <div><h1>Escala de Equipe</h1><p id="escala-sub">${esc(textoSubEscala())}</p></div>
       <div class="head-actions" id="acoes-escala"></div>
+    </div>
+    <div class="kpi-row" id="kpis-escala"></div>
+    <div class="toolbar">
       <div class="month-nav">
         <button class="icon" id="mes-ant" title="Mês anterior">‹</button>
         <strong id="mes-label">${esc(rotuloMes(state.mes))}</strong>
         <button class="icon" id="mes-prox" title="Próximo mês">›</button>
         <button id="mes-hoje">Hoje</button>
       </div>
-    </div>
-    <div class="kpi-row" id="kpis-escala"></div>
-    <div class="toolbar">
-      <input id="f-busca" type="search" placeholder="Buscar colaborador…" value="${esc(f.busca)}">
       <button class="ghost" id="toolbar-toggle" aria-expanded="false">☰ Mais opções</button>
       <div class="toolbar-extra" id="toolbar-extra">
         <button class="ghost" id="limpar-filtros-escala" title="Remover os filtros das colunas" hidden>✕ Limpar filtros</button>
         <button class="ghost" id="ordem-padrao" title="Voltar as linhas para a ordem automática (torre/turno e nome)" hidden>↺ Ordem padrão</button>
-        <div class="segmented" id="agrupar" role="group" aria-label="Agrupar por">
-          <span>Agrupar por</span>
-          <button data-g="turno" class="${state.agrupar === 'turno' ? 'active' : ''}">Turno</button>
-          <button data-g="fds" class="${state.agrupar === 'fds' ? 'active' : ''}" title="Agrupa pelo turno de fim de semana">Fim de semana</button>
-          <button data-g="mesa" class="${state.agrupar === 'mesa' ? 'active' : ''}" title="Agrupa por mesa e, dentro dela, por turno">Mesa</button>
-          <button data-g="extra" class="extra ${state.agrupar === 'extra' ? 'active' : ''}" title="Escala Extraordinária: montada à parte em Cadastros, não mexe na escala normal">Extraordinária</button>
-        </div>
         <span class="spacer"></span>
+        <div class="agrupar-wrap">
+          <label class="field-inline" for="agrupar">Agrupar por
+            <select id="agrupar">
+              <option value="turno" ${state.agrupar === 'turno' ? 'selected' : ''}>Turno</option>
+              <option value="fds" ${state.agrupar === 'fds' ? 'selected' : ''}>Fim de semana</option>
+              <option value="mesa" ${state.agrupar === 'mesa' ? 'selected' : ''}>Mesa</option>
+            </select>
+          </label>
+          <select id="mesa-filtro" ${state.agrupar === 'mesa' ? '' : 'hidden'} title="Mostrar só uma mesa, ou Geral (todas)">
+            <option value="" ${state.mesaSelecionada === '' ? 'selected' : ''}>Geral (todas as mesas)</option>
+            ${[...state.mesas]
+              .sort((a, b) => a.ordem - b.ordem || a.codigo.localeCompare(b.codigo))
+              .map((m) => `<option value="${m.id}" ${state.mesaSelecionada === String(m.id) ? 'selected' : ''}>${esc(m.nome ? `${m.codigo} — ${m.nome}` : m.codigo)}</option>`)
+              .join('')}
+            <option value="sem" ${state.mesaSelecionada === 'sem' ? 'selected' : ''}>Sem mesa</option>
+          </select>
+          <button class="ghost extra ${state.agrupar === 'extra' ? 'active' : ''}" id="btn-extra" title="Escala Extraordinária: montada à parte em Cadastros, não mexe na escala normal">Extraordinária</button>
+        </div>
         <button class="icon" id="cfg-colunas" title="Escolher as colunas exibidas" aria-label="Escolher as colunas exibidas">⚙</button>
-        <button id="btn-excel" class="primary">Exportar Excel</button>
-        <a class="btn" id="btn-exportar" title="Exportar em CSV (texto simples)">CSV</a>
-        ${state.usuario?.admin ? '<button class="ghost" id="btn-folgas-planejadas" title="Folgas e compensações agendadas pelo Banco de Horas neste mês">⤓ Folgas planejadas</button>' : ''}
+        <button class="icon" id="btn-excel" title="Exportar Excel" aria-label="Exportar Excel">📩</button>
+        ${state.usuario?.admin ? '<button class="icon" id="btn-folgas-planejadas" title="Folgas e compensações agendadas pelo Banco de Horas neste mês" aria-label="Folgas planejadas">🏝️</button>' : ''}
       </div>
     </div>
     <div class="legend" id="legenda"></div>
@@ -389,13 +399,12 @@ function viewEscala() {
     state.filtrosEscala = {};
     renderGrade();
   };
-  $('#f-busca').oninput = (e) => ((f.busca = e.target.value), renderGrade());
-  $('#agrupar').onclick = async (e) => {
-    const b = e.target.closest('button[data-g]');
-    if (!b || b.dataset.g === state.agrupar) return;
-    state.agrupar = b.dataset.g;
+  const mudarAgrupar = async (novo) => {
+    if (novo === state.agrupar) return;
+    state.agrupar = novo;
     salvarPreferencia('agrupar', state.agrupar);
-    $('#agrupar').querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b));
+    $('#mesa-filtro').hidden = state.agrupar !== 'mesa';
+    state.mesaSelecionada = '';
     if (state.agrupar === 'extra') {
       try {
         await carregarEscalaExtraDoMes();
@@ -404,6 +413,12 @@ function viewEscala() {
       }
     }
     renderLegenda();
+    renderGrade();
+  };
+  $('#agrupar').onchange = (e) => mudarAgrupar(e.target.value);
+  $('#btn-extra').onclick = () => mudarAgrupar(state.agrupar === 'extra' ? 'turno' : 'extra');
+  $('#mesa-filtro').onchange = (e) => {
+    state.mesaSelecionada = e.target.value;
     renderGrade();
   };
 
@@ -461,7 +476,6 @@ async function trocarMes(mes) {
 }
 
 async function carregarEscala() {
-  $('#btn-exportar').href = `/api/escala/exportar?mes=${state.mes}`;
   $('#btn-excel').onclick = () => (state.agrupar === 'extra' ? exportarExcelExtra() : exportarExcel());
   const btnFolgas = $('#btn-folgas-planejadas');
   if (btnFolgas) btnFolgas.onclick = exportarFolgasPlanejadas;
@@ -490,16 +504,10 @@ async function carregarEscalaExtraDoMes() {
   state.escalasExtraDoMes = await Promise.all(state.periodosExtra.map((e) => api('GET', `/escalas-extraordinarias/${e.id}`)));
 }
 
-// Só a busca por nome (sem filtro de coluna) — usada em "Mesa", onde o filtro de coluna é por quadro.
-function passaBuscaEscala(c) {
-  const busca = state.filtro.busca.trim().toLowerCase();
-  return !busca || c.nome.toLowerCase().includes(busca);
-}
-
-// Busca por nome + filtros por coluna (vale para as três tabelas da escala e para o Excel). `filtros` pode
-// ser o global (state.filtrosEscala) ou o bucket de um quadro de Mesa (state.filtrosMesa[chave]).
+// Filtros por coluna (vale para as três tabelas da escala e para o Excel). `filtros` pode ser o global
+// (state.filtrosEscala) ou o bucket de um quadro de Mesa (state.filtrosMesa[chave]).
 function passaFiltroEscala(c, ignorar, filtros = state.filtrosEscala) {
-  return passaBuscaEscala(c) && passaFiltros(c, COLUNAS_ESCALA, filtros, ignorar);
+  return passaFiltros(c, COLUNAS_ESCALA, filtros, ignorar);
 }
 
 // Colaborador aparece na escala entre o Mês início na escala e o Mês fim. Com Mês fim, aparece até ele
@@ -509,8 +517,8 @@ const ativoNoMes = (c, mes) =>
 const naEscalaNoMes = (c, mes) => !!c.na_escala && ativoNoMes(c, mes);
 
 function colaboradoresVisiveis() {
-  // "Mesa": o filtro de coluna é por quadro (mesasComGrupos aplica), aqui só entra a busca por nome.
-  if (state.agrupar === 'mesa') return state.colaboradores.filter((c) => naEscalaNoMes(c, state.mes) && passaBuscaEscala(c));
+  // "Mesa": o filtro de coluna é por quadro (mesasComGrupos aplica).
+  if (state.agrupar === 'mesa') return state.colaboradores.filter((c) => naEscalaNoMes(c, state.mes));
   return state.colaboradores.filter((c) => naEscalaNoMes(c, state.mes) && passaFiltroEscala(c));
 }
 
@@ -1166,8 +1174,7 @@ function diasExtra(e) {
 // Busca por nome + filtros por coluna (Torre/Turno/Mesa/Contrato, estilo Excel) — mesmo padrão de
 // passaFiltroEscala, só que com o filtro próprio da Extraordinária (state.filtrosEscalaExtra).
 function passaFiltroExtra(c) {
-  const busca = state.filtro.busca.trim().toLowerCase();
-  return (!busca || (c?.nome || '').toLowerCase().includes(busca)) && passaFiltros(c || {}, COLUNAS_ESCALA, state.filtrosEscalaExtra);
+  return passaFiltros(c || {}, COLUNAS_ESCALA, state.filtrosEscalaExtra);
 }
 
 function cartaoEscalaExtra(e, editavel, podeExcluir, escalaReal) {
@@ -1264,8 +1271,8 @@ function cartaoEscalaExtra(e, editavel, podeExcluir, escalaReal) {
       <strong>${esc(e.nome || 'Escala extraordinária')}</strong><span class="muted">${esc(periodoExtraFmt(e))}</span>
       ${editavel ? `<button class="ghost" data-ee-add-turno="${e.id}">+ Adicionar turno</button>` : ''}
     </div>
-    <div class="extra-grade-wrap" data-ee-wrap="${e.id}"><table class="grid extra-grade"><thead><tr><th class="name">Nome</th>${['torre', 'turno', 'mesa', 'contrato']
-      .map((chave) => `<th class="th-filtro">${COLUNAS_ESCALA[chave].rotulo} ${botaoFiltro(chave, state.filtrosEscalaExtra)}</th>`)
+    <div class="extra-grade-wrap" data-ee-wrap="${e.id}"><table class="grid extra-grade"><thead><tr>${['nome', 'torre', 'turno', 'mesa', 'contrato']
+      .map((chave) => `<th class="th-filtro${chave === 'nome' ? ' name' : ''}">${COLUNAS_ESCALA[chave].rotulo} ${botaoFiltro(chave, state.filtrosEscalaExtra)}</th>`)
       .join('')}${cabDias}</tr></thead><tbody>${grupos}${sobreaviso}</tbody></table></div>
   </div>`;
 }
@@ -1681,15 +1688,12 @@ function renderGrade() {
     return [w === 0 || w === 6 ? 'we' : '', d === hoje ? 'hoje' : ''].join(' ');
   };
 
-  const botaoDetalhes = `<button class="recolher" data-recolher title="${
-    state.detalhesRecolhidos ? 'Mostrar' : 'Recolher'
-  } as colunas Torre, Turno, Mesa, Contrato, Horário, Escala e Equipe">${state.detalhesRecolhidos ? '▸' : '◂'}</button>`;
   // Agrupamento "Mesa": cada quadro tem seu próprio filtro por coluna (mesaKey identifica o quadro pro
   // clique do filtro saber em qual bucket de state.filtrosMesa mexer); nos demais agrupamentos, mesaKey vem
   // undefined e os botões usam o filtro global de sempre (state.filtrosEscala).
   const cabNomeDe = (filtros, mesaKey) => {
     const bf = (chave) => botaoFiltro(chave, filtros, mesaKey);
-    return `<div class="pl"><span>Nome ${bf('nome')} ${botaoDetalhes}</span>`
+    return `<div class="pl"><span>Nome ${bf('nome')}</span>`
       + `<span data-k="torre">Torre ${bf('torre')}</span><span data-k="turno">Turno ${bf('turno')}</span><span data-k="mesa">Mesa ${bf('mesa')}</span>`
       + `<span data-k="contrato">Contrato ${bf('contrato')}</span><span data-k="horario">Horário ${bf('horario')}</span>`
       + `<span data-k="horario_fds">Horário FDS ${bf('horario_fds')}</span><span data-k="escala">Escala ${bf('escala')}</span>`
@@ -1751,7 +1755,10 @@ function renderGrade() {
   if (state.agrupar === 'mesa') {
     // Um quadro (tabela própria) por mesa, com a cor do cadastro de Mesas pintando a faixa toda do título
     // (sem tag), mesmo esquema das outras tabelas extras (12x36, Sobreaviso) desta tela.
-    const quadros = mesasComGrupos(principais);
+    const todosQuadros = mesasComGrupos(principais);
+    const quadros = state.mesaSelecionada
+      ? todosQuadros.filter((q) => (state.mesaSelecionada === 'sem' ? !q.mesa : String(q.mesa?.id) === state.mesaSelecionada))
+      : todosQuadros;
     for (const { mesa, grupos } of quadros) {
       const mesaKey = mesa ? String(mesa.id) : 'sem';
       const titulo = mesa ? esc(mesa.nome ? `${mesa.codigo} — ${mesa.nome}` : mesa.codigo) : '<span class="muted">Sem mesa</span>';
@@ -1772,7 +1779,7 @@ function renderGrade() {
   const secoes = secoesSobreaviso();
   if (secoes.length) {
     const bfSA = (chave) => botaoFiltro(chave, state.filtrosEscala);
-    const cabSA = `<div class="pl"><span>Nome ${bfSA('nome')} ${botaoDetalhes}</span>`
+    const cabSA = `<div class="pl"><span>Nome ${bfSA('nome')}</span>`
       + `<span data-k="torre">Torre ${bfSA('torre')}</span><span data-k="turno">Turno ${bfSA('turno')}</span><span data-k="mesa">Mesa ${bfSA('mesa')}</span>`
       + `<span data-k="contrato">Contrato ${bfSA('contrato')}</span><span data-k="horario">Horário</span><span data-k="horario_fds">Horário FDS</span>`
       + `<span data-k="escala">Horas</span><span data-k="equipe">Equipe ${bfSA('equipe')}</span></div>`;
@@ -2484,7 +2491,7 @@ function ligarEventosGrade() {
       // Agrupamento "Mesa": filtro é por quadro (state.filtrosMesa[mesaKey]), e as opções mostradas vêm só
       // de quem está naquele quadro; fora dele, é o filtro global de sempre (state.filtrosEscala).
       const filtros = mesaKey !== undefined ? (state.filtrosMesa[mesaKey] ??= {}) : state.filtrosEscala;
-      let universo = state.colaboradores.filter((c) => naEscalaNoMes(c, state.mes) && passaBuscaEscala(c));
+      let universo = state.colaboradores.filter((c) => naEscalaNoMes(c, state.mes));
       if (mesaKey !== undefined) {
         universo = universo.filter((c) => (mesaKey === 'sem' ? !c.mesa_ids?.length : c.mesa_ids?.includes(Number(mesaKey))));
       }
@@ -2499,11 +2506,6 @@ function ligarEventosGrade() {
           renderGrade();
         },
       });
-    }
-    if (e.target.closest('[data-recolher]')) {
-      state.detalhesRecolhidos = !state.detalhesRecolhidos;
-      salvarPreferencia('detalhesRecolhidos', state.detalhesRecolhidos ? '1' : '0');
-      return renderGrade();
     }
     if (!podeEditarEscala()) return;
     if (aplicaNoClique()) {
