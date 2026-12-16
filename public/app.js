@@ -1721,7 +1721,7 @@ function renderGrade() {
       for (const [mi, c] of grupo.entries()) {
         const ladoGrupo =
           mi === 0
-            ? `<td class="group-side" rowspan="${grupo.length}" style="--c:${esc(cor)}" title="${tituloLado}"><div>${chip}</div></td>`
+            ? `<td class="group-side" rowspan="${grupo.length}" style="--c:${esc(cor)}" data-tip="${tituloLado}"><div>${chip}</div></td>`
             : '';
         t += `<tr data-colab="${c.id}" data-grupo="${chave}-${gi}">${ladoGrupo}<td class="name">${nomePlanilha(c, { arrastavel })}</td>`;
         for (const d of dias) {

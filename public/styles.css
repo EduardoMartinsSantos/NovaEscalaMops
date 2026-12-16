@@ -217,6 +217,18 @@ table.grid.teste-grupo-lateral td.group-side > div {
 table.grid.teste-grupo-lateral td.group-side .tag, table.grid.teste-grupo-lateral td.group-side .muted {
   background: transparent; border: none; color: transparent;
 }
+table.grid.teste-grupo-lateral td.group-side { position: relative; }
+table.grid.teste-grupo-lateral td.group-side[data-tip]:hover::after {
+  content: attr(data-tip);
+  position: absolute; left: 100%; top: 50%; transform: translateY(-50%); margin-left: 6px;
+  background: var(--c, var(--surface-2)); color: #fff; white-space: nowrap;
+  padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  box-shadow: var(--shadow); z-index: 20; pointer-events: none;
+}
+table.grid.teste-grupo-lateral td.group-side[data-tip]:hover::before {
+  content: ""; position: absolute; left: 100%; top: 50%; transform: translateY(-50%);
+  border: 5px solid transparent; border-right-color: var(--c, var(--surface-2)); z-index: 20; pointer-events: none;
+}
 
 .legend { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
 .legend .label { color: var(--muted); font-size: 12px; margin-right: 4px; }
