@@ -1740,7 +1740,10 @@ function renderGrade() {
               : `<td class="group-side" rowspan="${tamanho}"></td>`;
           }
         }
-        t += `<tr data-colab="${c.id}" data-grupo="${chave}-${gi}">${ladoGrupo}<td class="name">${nomePlanilha(c, { arrastavel })}</td>`;
+        const subgrupo = ladoPorMembro ? ladoPorMembro(c)?.chave ?? '' : '';
+        t += `<tr data-colab="${c.id}" data-grupo="${chave}-${gi}" ${
+          subgrupo !== '' ? `data-subgrupo="${esc(String(subgrupo))}"` : ''
+        }>${ladoGrupo}<td class="name">${nomePlanilha(c, { arrastavel })}</td>`;
         for (const d of dias) {
           const x = cel.get(`${c.id}|${d}`);
           const cp = comp.get(`${c.id}|${d}`) || [];
@@ -2455,7 +2458,9 @@ function ligarEventosGrade() {
     const alca = e.target.closest?.('.arrastar');
     if (!alca || !podeEditarEscala()) return;
     const tr = alca.closest('tr');
-    arrasto = { id: Number(tr.dataset.colab), grupo: tr.dataset.grupo };
+    // Quando a linha tem subgrupo (faixa lateral por turno de FDS dentro do bloco de torre), a cor também
+    // trava o arraste: só pode reordenar dentro da mesma faixa colorida, não entre cores diferentes.
+    arrasto = { id: Number(tr.dataset.colab), grupo: tr.dataset.grupo, subgrupo: tr.dataset.subgrupo || '' };
     e.dataTransfer.effectAllowed = 'move';
     e.dataTransfer.setData('text/plain', String(arrasto.id));
     // Imagem do arraste: um cartão com o nome, em vez da linha inteira da tabela.
@@ -2469,12 +2474,24 @@ function ligarEventosGrade() {
     requestAnimationFrame(() => {
       tr.classList.add('arrastando');
       wrap.classList.add('em-arrasto');
-      wrap.querySelectorAll(`tr[data-grupo="${arrasto.grupo}"]`).forEach((x) => x.classList.add('mesmo-grupo'));
+      wrap
+        .querySelectorAll(
+          arrasto.subgrupo
+            ? `tr[data-grupo="${arrasto.grupo}"][data-subgrupo="${arrasto.subgrupo}"]`
+            : `tr[data-grupo="${arrasto.grupo}"]`
+        )
+        .forEach((x) => x.classList.add('mesmo-grupo'));
     });
   });
   const linhaAlvo = (e) => {
     const tr = e.target.closest?.('tr[data-grupo]');
-    return arrasto && tr && tr.dataset.grupo === arrasto.grupo && Number(tr.dataset.colab) !== arrasto.id ? tr : null;
+    return arrasto &&
+      tr &&
+      tr.dataset.grupo === arrasto.grupo &&
+      (tr.dataset.subgrupo || '') === arrasto.subgrupo &&
+      Number(tr.dataset.colab) !== arrasto.id
+      ? tr
+      : null;
   };
   wrap.addEventListener('dragover', (e) => {
     const tr = linhaAlvo(e);
