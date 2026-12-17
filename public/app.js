@@ -1014,10 +1014,8 @@ function gruposDaGrade(colabs) {
       }))
       .filter((g) => g.grupo.length);
   }
-  // Por turno: dentro de cada turno, colaboradores pela ordem das torres e depois nome.
-  const ordemTorre = new Map(state.torres.map((t, i) => [t.id, i]));
-  const porTorre = (a, b) =>
-    (ordemTorre.get(a.torre_id) ?? 999) - (ordemTorre.get(b.torre_id) ?? 999) || a.nome.localeCompare(b.nome);
+  // Por turno: dentro de cada turno, colaboradores pelo Horário FDS (A a Z) e depois nome.
+  const porHorarioFds = (a, b) => textoFds(a).localeCompare(textoFds(b), 'pt-BR', { numeric: true }) || a.nome.localeCompare(b.nome);
   const turnos = [...state.turnos].sort(
     (a, b) => ORDEM_PADRAO.indexOf(a.padrao) - ORDEM_PADRAO.indexOf(b.padrao) || a.inicio.localeCompare(b.inicio)
   );
@@ -1028,13 +1026,13 @@ function gruposDaGrade(colabs) {
     .map((t) => ({
       titulo: `${t.codigo} — ${t.nome} (${t.inicio} às ${t.fim})`,
       cabecalho: `${tagTurno(t)} ${esc(t.nome)} <span class="muted">${t.inicio} às ${t.fim}</span>`,
-      grupo: colabs.filter((c) => c.turno_id === t.id).sort(comOrdemManual(porTorre)),
+      grupo: colabs.filter((c) => c.turno_id === t.id).sort(comOrdemManual(porHorarioFds)),
     }));
   // Quem está sem turno (ou com um turno que não existe mais) não pode sumir da escala.
   grupos.push({
     titulo: 'Sem turno',
     cabecalho: '<span class="muted">Sem turno</span>',
-    grupo: colabs.filter((c) => !porId(state.turnos, c.turno_id)).sort(comOrdemManual(porTorre)),
+    grupo: colabs.filter((c) => !porId(state.turnos, c.turno_id)).sort(comOrdemManual(porHorarioFds)),
   });
   return grupos.filter((g) => g.grupo.length);
 }
