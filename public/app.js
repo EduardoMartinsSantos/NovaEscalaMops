@@ -999,23 +999,28 @@ function grupos12x36(colabs) {
 }
 
 function gruposDaGrade(colabs) {
-  // Fim de semana: um bloco por torre (na ordem do cadastro), cada um ordenado por turno de fim de semana
-  // por dentro. Sem cor lateral (visão lisa).
+  // Fim de semana: um bloco por torre (na ordem do cadastro), cada um ordenado por Horário FDS (A a Z) e
+  // depois nome; dentro, uma faixa lateral colore cada sequência de mesmo turno de fim de semana.
   // Quem não participa dos fins de semana, ou não tem turno de FDS definido, fica de fora desta visão.
   if (state.agrupar === 'fds') {
-    const ordemTurnoFds = new Map(state.turnos.map((t, i) => [t.id, i]));
-    const porTurnoFds = (a, b) =>
-      (ordemTurnoFds.get(a.turno_fds_id) ?? 999) - (ordemTurnoFds.get(b.turno_fds_id) ?? 999) || a.nome.localeCompare(b.nome);
+    const porHorarioFds = (a, b) => textoFds(a).localeCompare(textoFds(b), 'pt-BR', { numeric: true }) || a.nome.localeCompare(b.nome);
     return state.torres
       .map((t) => ({
         titulo: `Fim de semana: ${t.codigo} — ${t.nome}`,
         cabecalho: `${tagTorre(t)} ${esc(t.nome)}`,
-        grupo: colabs.filter((c) => !naoParticipaFds(c) && c.turno_fds_id && c.torre_id === t.id).sort(comOrdemManual(porTurnoFds)),
+        grupo: colabs.filter((c) => !naoParticipaFds(c) && c.turno_fds_id && c.torre_id === t.id).sort(comOrdemManual(porHorarioFds)),
+        ladoPorMembro: (c) => {
+          const tf = porId(state.turnos, c.turno_fds_id);
+          if (!tf) return null;
+          return { chave: tf.id, cor: tf.cor, chip: tagTurno(tf), titulo: `${tf.codigo} — ${tf.nome} · ${tf.inicio} às ${tf.fim}` };
+        },
       }))
       .filter((g) => g.grupo.length);
   }
-  // Por turno: dentro de cada turno, colaboradores pelo Horário FDS (A a Z) e depois nome.
-  const porHorarioFds = (a, b) => textoFds(a).localeCompare(textoFds(b), 'pt-BR', { numeric: true }) || a.nome.localeCompare(b.nome);
+  // Por turno: dentro de cada turno, colaboradores pela ordem das torres e depois nome.
+  const ordemTorre = new Map(state.torres.map((t, i) => [t.id, i]));
+  const porTorre = (a, b) =>
+    (ordemTorre.get(a.torre_id) ?? 999) - (ordemTorre.get(b.torre_id) ?? 999) || a.nome.localeCompare(b.nome);
   const turnos = [...state.turnos].sort(
     (a, b) => ORDEM_PADRAO.indexOf(a.padrao) - ORDEM_PADRAO.indexOf(b.padrao) || a.inicio.localeCompare(b.inicio)
   );
@@ -1026,13 +1031,13 @@ function gruposDaGrade(colabs) {
     .map((t) => ({
       titulo: `${t.codigo} — ${t.nome} (${t.inicio} às ${t.fim})`,
       cabecalho: `${tagTurno(t)} ${esc(t.nome)} <span class="muted">${t.inicio} às ${t.fim}</span>`,
-      grupo: colabs.filter((c) => c.turno_id === t.id).sort(comOrdemManual(porHorarioFds)),
+      grupo: colabs.filter((c) => c.turno_id === t.id).sort(comOrdemManual(porTorre)),
     }));
   // Quem está sem turno (ou com um turno que não existe mais) não pode sumir da escala.
   grupos.push({
     titulo: 'Sem turno',
     cabecalho: '<span class="muted">Sem turno</span>',
-    grupo: colabs.filter((c) => !porId(state.turnos, c.turno_id)).sort(comOrdemManual(porHorarioFds)),
+    grupo: colabs.filter((c) => !porId(state.turnos, c.turno_id)).sort(comOrdemManual(porTorre)),
   });
   return grupos.filter((g) => g.grupo.length);
 }
@@ -1702,25 +1707,39 @@ function renderGrade() {
   // Uma tabela de escala (cabeçalho, grupos e a linha "Em serviço" dos seus colaboradores).
   const tabelaEscala = (chave, grupos, membros, vazio, cabNomeDaTabela = cabNome, lateral = true) => {
     const arrastavel = podeEditarEscala();
-    let t = lateral
+    // Além da faixa lateral "por grupo inteiro" (lateral=true), um grupo pode trazer ladoPorMembro: colore
+    // cada sequência de membros com a mesma chave (ex.: turno de fim de semana) dentro de um cabeçalho normal.
+    const temLado = lateral || grupos.some((g) => g.ladoPorMembro);
+    let t = temLado
       ? `<table class="grid planilha teste-grupo-lateral"><thead><tr><th class="group-side"></th><th class="name">${cabNomeDaTabela}</th>${cabDias}</tr></thead><tbody>`
       : `<table class="grid planilha"><thead><tr><th class="name">${cabNomeDaTabela}</th>${cabDias}</tr></thead><tbody>`;
     if (vazio) {
-      t += lateral
+      t += temLado
         ? `<tr><td class="group-side"></td><td class="name muted">${vazio}</td><td colspan="${dias.length}"></td></tr>`
         : `<tr><td class="name muted">${vazio}</td><td colspan="${dias.length}"></td></tr>`;
     }
-    for (const [gi, { cabecalho, grupo }] of grupos.entries()) {
-      if (!lateral && cabecalho) t += `<tr class="group"><td class="name">${cabecalho} <span class="muted">(${grupo.length})</span></td><td colspan="${dias.length}"></td></tr>`;
+    for (const [gi, { cabecalho, grupo, ladoPorMembro }] of grupos.entries()) {
+      if (!lateral && cabecalho)
+        t += `<tr class="group">${temLado ? '<td class="group-side"></td>' : ''}<td class="name">${cabecalho} <span class="muted">(${grupo.length})</span></td><td colspan="${dias.length}"></td></tr>`;
       // Lateral: só uma faixa na cor do turno, sem texto visível; nome/horário aparece no title ao passar o mouse.
       const chip = cabecalho.match(/^<span class="tag[^>]*>.*?<\/span>/)?.[0] || cabecalho;
       const cor = chip.match(/--c:([^;"]+)/)?.[1] || '';
       const tituloLado = cabecalho.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
       for (const [mi, c] of grupo.entries()) {
-        const ladoGrupo =
-          lateral && mi === 0
-            ? `<td class="group-side" rowspan="${grupo.length}" style="--c:${esc(cor)}" data-tip="${tituloLado}"><div>${chip}</div></td>`
-            : '';
+        let ladoGrupo = '';
+        if (lateral && mi === 0) {
+          ladoGrupo = `<td class="group-side" rowspan="${grupo.length}" style="--c:${esc(cor)}" data-tip="${tituloLado}"><div>${chip}</div></td>`;
+        } else if (!lateral && ladoPorMembro) {
+          const info = ladoPorMembro(c);
+          const infoAnterior = mi > 0 ? ladoPorMembro(grupo[mi - 1]) : null;
+          if (!infoAnterior || !info || infoAnterior.chave !== info.chave) {
+            let tamanho = 1;
+            while (grupo[mi + tamanho] && ladoPorMembro(grupo[mi + tamanho])?.chave === info?.chave) tamanho++;
+            ladoGrupo = info
+              ? `<td class="group-side" rowspan="${tamanho}" style="--c:${esc(info.cor)}" data-tip="${esc(info.titulo)}"><div>${info.chip}</div></td>`
+              : `<td class="group-side" rowspan="${tamanho}"></td>`;
+          }
+        }
         t += `<tr data-colab="${c.id}" data-grupo="${chave}-${gi}">${ladoGrupo}<td class="name">${nomePlanilha(c, { arrastavel })}</td>`;
         for (const d of dias) {
           const x = cel.get(`${c.id}|${d}`);
@@ -1739,7 +1758,7 @@ function renderGrade() {
     // Quantos estão em turno por dia (entre os colaboradores desta tabela). Dedup por id: no
     // agrupamento Mesa, quem tem 2 mesas aparece 2x em `membros` e não pode contar em dobro.
     const membrosUnicos = [...new Map(membros.map((c) => [c.id, c])).values()];
-    t += `</tbody><tfoot><tr class="sep">${lateral ? '<td class="group-side"></td>' : ''}<td class="name">Em serviço</td>${dias
+    t += `</tbody><tfoot><tr class="sep">${temLado ? '<td class="group-side"></td>' : ''}<td class="name">Em serviço</td>${dias
       .map((d) => {
         const n = membrosUnicos.filter((c) => cel.get(`${c.id}|${d}`)?.tipo === 'TURNO').length;
         const poucos = ehFimDeSemana(d) && n < MINIMO_FDS;
