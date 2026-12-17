@@ -999,14 +999,27 @@ function grupos12x36(colabs) {
 }
 
 function gruposDaGrade(colabs) {
-  // Fim de semana: uma lista só, ordenada por torre (sem separar por turno de fim de semana nem cor).
+  // Fim de semana: um bloco por turno de fim de semana (N1, N2 etc., na ordem dos turnos), cada um
+  // ordenado por torre por dentro, e por último quem não tem turno de FDS. Sem cor lateral (visão lisa).
   // Quem não participa dos fins de semana fica de fora desta visão.
   if (state.agrupar === 'fds') {
     const ordemTorre = new Map(state.torres.map((t, i) => [t.id, i]));
     const porTorre = (a, b) =>
       (ordemTorre.get(a.torre_id) ?? 999) - (ordemTorre.get(b.torre_id) ?? 999) || a.nome.localeCompare(b.nome);
+    const turnos = [...state.turnos].sort(
+      (a, b) => ORDEM_PADRAO.indexOf(a.padrao) - ORDEM_PADRAO.indexOf(b.padrao) || a.inicio.localeCompare(b.inicio)
+    );
     return [
-      { titulo: 'Fim de semana', cabecalho: '', grupo: colabs.filter((c) => !naoParticipaFds(c)).sort(comOrdemManual(porTorre)) },
+      ...turnos.map((t) => ({
+        titulo: `Fim de semana: ${t.codigo} — ${t.nome} (${t.inicio} às ${t.fim})`,
+        cabecalho: `${esc(t.codigo)} — ${esc(t.nome)} <span class="muted">${t.inicio} às ${t.fim}</span>`,
+        grupo: colabs.filter((c) => !naoParticipaFds(c) && c.turno_fds_id === t.id).sort(comOrdemManual(porTorre)),
+      })),
+      {
+        titulo: 'Sem turno de fim de semana',
+        cabecalho: '<span class="muted">Sem turno de fim de semana (usa o turno normal)</span>',
+        grupo: colabs.filter((c) => !naoParticipaFds(c) && !c.turno_fds_id).sort(comOrdemManual(porTorre)),
+      },
     ].filter((g) => g.grupo.length);
   }
   // Por turno: dentro de cada turno, colaboradores pela ordem das torres e depois nome.
