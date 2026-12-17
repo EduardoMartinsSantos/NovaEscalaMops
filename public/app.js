@@ -1857,6 +1857,28 @@ function renderGrade() {
   if (ordemPadrao) ordemPadrao.hidden = !podeEditarEscala() || !state.colaboradores.some((c) => c.ordem_escala != null);
   wrap.classList.toggle('somente-leitura', !podeEditarEscala());
   renderKpisEscala(cel, hoje);
+  aplicarDestaqueGrade();
+}
+
+// Destaque da faixa lateral (clique no "agrupador" colorido): guardado fora do DOM porque renderGrade()
+// reconstrói o HTML inteiro a cada edição (pintar célula etc.) e apagaria o destaque se ele só vivesse em
+// classes/dataset da tabela. Identifica a tabela pela posição (ordem em que aparecem em #grid).
+let destaqueGrade = null; // { indice, grupo, subgrupo } ou null
+function aplicarDestaqueGrade() {
+  const wrap = $('#grid');
+  if (!wrap) return;
+  wrap.querySelectorAll('table').forEach((tabela, indice) => {
+    tabela.classList.remove('tem-destaque');
+    tabela.querySelectorAll('tr.em-destaque').forEach((x) => x.classList.remove('em-destaque'));
+    delete tabela.dataset.destaque;
+    if (!destaqueGrade || destaqueGrade.indice !== indice) return;
+    const { grupo, subgrupo } = destaqueGrade;
+    tabela.dataset.destaque = `${grupo}|${subgrupo}`;
+    tabela.classList.add('tem-destaque');
+    tabela.querySelectorAll(`tr[data-grupo="${grupo}"]`).forEach((x) => {
+      if ((x.dataset.subgrupo || '') === subgrupo) x.classList.add('em-destaque');
+    });
+  });
 }
 
 // Indicadores rápidos da equipe (dados reais, hoje): não dependem dos filtros da tabela.
@@ -2534,19 +2556,10 @@ function ligarEventosGrade() {
       const grupo = tr?.dataset.grupo;
       if (tabela && grupo) {
         const subgrupo = tr.dataset.subgrupo || '';
-        const chaveDestaque = `${grupo}|${subgrupo}`;
-        const jaAtivo = tabela.dataset.destaque === chaveDestaque;
-        tabela.querySelectorAll('tr.em-destaque').forEach((x) => x.classList.remove('em-destaque'));
-        if (jaAtivo) {
-          delete tabela.dataset.destaque;
-          tabela.classList.remove('tem-destaque');
-        } else {
-          tabela.dataset.destaque = chaveDestaque;
-          tabela.classList.add('tem-destaque');
-          tabela.querySelectorAll(`tr[data-grupo="${grupo}"]`).forEach((x) => {
-            if ((x.dataset.subgrupo || '') === subgrupo) x.classList.add('em-destaque');
-          });
-        }
+        const indice = [...wrap.querySelectorAll('table')].indexOf(tabela);
+        const jaAtivo = destaqueGrade && destaqueGrade.indice === indice && destaqueGrade.grupo === grupo && destaqueGrade.subgrupo === subgrupo;
+        destaqueGrade = jaAtivo ? null : { indice, grupo, subgrupo };
+        aplicarDestaqueGrade();
       }
       return;
     }
