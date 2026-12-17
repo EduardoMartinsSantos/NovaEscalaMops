@@ -2525,6 +2525,31 @@ function ligarEventosGrade() {
     // #grid é reaproveitado pela aba Extraordinária (renderGradeExtra manda nela via wrap.onclick) — sem
     // essa trava, clicar num filtro ▾ da grade da Extraordinária também disparava a lógica da escala normal.
     if (state.agrupar === 'extra') return;
+    // Clique na faixa lateral: destaca só as linhas daquele grupo (mesma cor), o resto fica em transparência.
+    // Clicar de novo no mesmo grupo (ou numa faixa vazia) remove o destaque.
+    const lado = e.target.closest('td.group-side');
+    if (lado) {
+      const tr = lado.closest('tr');
+      const tabela = lado.closest('table');
+      const grupo = tr?.dataset.grupo;
+      if (tabela && grupo) {
+        const subgrupo = tr.dataset.subgrupo || '';
+        const chaveDestaque = `${grupo}|${subgrupo}`;
+        const jaAtivo = tabela.dataset.destaque === chaveDestaque;
+        tabela.querySelectorAll('tr.em-destaque').forEach((x) => x.classList.remove('em-destaque'));
+        if (jaAtivo) {
+          delete tabela.dataset.destaque;
+          tabela.classList.remove('tem-destaque');
+        } else {
+          tabela.dataset.destaque = chaveDestaque;
+          tabela.classList.add('tem-destaque');
+          tabela.querySelectorAll(`tr[data-grupo="${grupo}"]`).forEach((x) => {
+            if ((x.dataset.subgrupo || '') === subgrupo) x.classList.add('em-destaque');
+          });
+        }
+      }
+      return;
+    }
     const bf = e.target.closest('[data-filtro]');
     if (bf) {
       const chave = bf.dataset.filtro;

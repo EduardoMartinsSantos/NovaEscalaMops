@@ -231,6 +231,10 @@ table.grid.teste-grupo-lateral td.group-side[data-tip]:hover::before {
   content: ""; position: absolute; left: 100%; top: 50%; transform: translateY(-50%);
   border: 5px solid transparent; border-right-color: var(--c, var(--surface-2)); z-index: 20; pointer-events: none;
 }
+table.grid.teste-grupo-lateral td.group-side { cursor: pointer; }
+/* Clique na faixa lateral: destaca as linhas do grupo clicado, o resto fica em transparência. */
+table.grid.teste-grupo-lateral tbody tr { transition: opacity .15s; }
+table.grid.teste-grupo-lateral.tem-destaque tbody tr:not(.em-destaque) { opacity: .2; }
 
 .legend { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
 .legend .label { color: var(--muted); font-size: 12px; margin-right: 4px; }
